@@ -202,3 +202,64 @@ function initAdd() {
 }
 
 initAdd();
+
+// --- Recipe: ½×/1×/2× scaling and Cook Mode ---------------------------------------------
+// The server renders each amount at all three scales (data-half / data-double);
+// scaling just swaps the text, so fractions match the grocery list's formatting.
+function initCookTools() {
+  const tools = document.querySelector("[data-cook-tools]");
+  if (!tools) return;
+  tools.hidden = false;
+
+  tools.querySelector("[data-scale]").addEventListener("click", (event) => {
+    const button = event.target.closest("[data-factor]");
+    if (!button) return;
+    const factor = button.dataset.factor;
+    for (const b of tools.querySelectorAll("[data-factor]")) {
+      b.setAttribute("aria-pressed", String(b === button));
+    }
+    for (const el of document.querySelectorAll("[data-scaled]")) {
+      if (el.dataset.single === undefined) el.dataset.single = el.textContent;
+      el.textContent = el.dataset[factor];
+    }
+  });
+
+  // Screen Wake Lock only exists on https:// (a "secure context").
+  const toggle = tools.querySelector("[data-cook-mode]");
+  if (!("wakeLock" in navigator)) {
+    tools.querySelector("[data-cook-mode-unavailable]").hidden = false;
+    return;
+  }
+  toggle.hidden = false;
+  let lock = null;
+  const on = () => toggle.getAttribute("aria-checked") === "true";
+
+  async function acquire() {
+    try {
+      lock = await navigator.wakeLock.request("screen");
+      // iOS drops the lock when the page is hidden; reflect that if we can't get it back.
+      lock.addEventListener("release", () => { lock = null; });
+    } catch {
+      lock = null;
+      toggle.setAttribute("aria-checked", "false");
+    }
+  }
+
+  toggle.addEventListener("click", async () => {
+    if (on()) {
+      toggle.setAttribute("aria-checked", "false");
+      await lock?.release();
+      lock = null;
+    } else {
+      toggle.setAttribute("aria-checked", "true");
+      await acquire();
+    }
+  });
+
+  // Coming back to the tab: take the lock again if Cook Mode is still on.
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible" && on() && !lock) acquire();
+  });
+}
+
+initCookTools();

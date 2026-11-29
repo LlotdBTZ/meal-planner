@@ -8,7 +8,13 @@ from app.config import get_settings
 from app.extraction.schema import RecipeDraft
 from app.main import create_app
 from app.recipes import Ingredient, Recipe
-from app.templating import ingredient_amount, ingredient_line, qty_input, source_label
+from app.templating import (
+    ingredient_amount,
+    ingredient_line,
+    qty_input,
+    scaled_quantity,
+    source_label,
+)
 
 THUMB = "0123456789abcdef0123456789abcdef.jpg"
 
@@ -94,6 +100,32 @@ def test_ingredient_amount():
     assert ingredient_amount(Ingredient(item="salt")) == ""
 
 
+def test_ingredient_amount_scaled():
+    beef = Ingredient(item="beef", quantity=2, unit="lb")
+    assert ingredient_amount(beef, 0.5) == "1 lb"
+    assert ingredient_amount(beef, 2) == "4 lb"
+    onion = Ingredient(item="onion", quantity=1.5)
+    assert ingredient_amount(onion, 0.5) == "¾"
+    assert ingredient_amount(onion, 2) == "3"
+    salt = Ingredient(item="salt", unit="pinch")
+    assert ingredient_amount(salt, 2) == "pinch"
+
+
+@pytest.mark.parametrize(
+    ("value", "factor", "expected"),
+    [
+        (6, 0.5, "3"),
+        (3, 0.5, "1½"),
+        (1 / 3, 2, "⅔"),
+        (1 / 3, 0.5, "0.17"),
+        (1.3, 2, "2.6"),
+        (0.1, 0.5, "0.05"),
+    ],
+)
+def test_scaled_quantity(value, factor, expected):
+    assert scaled_quantity(value, factor) == expected
+
+
 @pytest.mark.parametrize(
     ("url", "platform", "expected"),
     [
@@ -167,12 +199,15 @@ def test_recipe_view(client, conn):
     body = client.get(f"/recipe/{rid}").text
     assert "Birria Tacos" in body
     assert '<span class="ing-name">beef chuck</span>' in body
-    assert '<span class="ing-amt">2 lb</span>' in body
     assert '<span class="ing-name">onion<small>diced</small></span>' in body
-    assert '<span class="ing-amt">½</span>' in body
     assert "2 ingredients" in body
     assert "serves 4" in body
     assert "From TikTok" in body
+    # scaling: every amount and the servings carry their ½× and 2× versions
+    assert 'data-half="1 lb" data-double="4 lb">2 lb<' in body
+    assert 'data-half="¼" data-double="1">½<' in body
+    assert 'data-half="serves 2" data-double="serves 8">serves 4<' in body
+    assert "data-scale" in body and "data-cook-mode" in body
     assert 'href="https://www.tiktok.com/@c/video/1"' in body
     assert "Braise the beef" in body
     assert "Add to this week" in body

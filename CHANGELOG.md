@@ -5,6 +5,12 @@ All notable changes to this project are noted here. Versions follow
 
 ## [Unreleased]
 
+### Added
+
+- Recipe page: ½× / 1× / 2× buttons scale the amounts and servings shown
+  (the grocery list is unchanged), and a Cook Mode switch keeps the screen
+  awake while cooking. Cook Mode needs the app's `https://` address.
+
 ### Changed
 
 - New look: dark, iPhone-style screens with photo recipe cards, a floating tab

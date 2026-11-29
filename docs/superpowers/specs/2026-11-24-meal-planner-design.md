@@ -122,6 +122,14 @@ without grocery-store integration.
   plus a store-section dropdown. Warnings from extraction shown at the top
   (e.g. "amounts weren't stated for 2 ingredients"). Nothing is saved until
   Save is pressed.
+- **Recipe:** photo, name, servings, ingredient count, a link to the original,
+  and the ingredients with amounts in their own column. Two cooking aids sit
+  above the ingredients:
+  - **½× / 1× / 2×** rescales the amounts and servings shown on the page. It
+    is display only: it isn't saved and doesn't change the grocery list.
+  - **Cook Mode** keeps the screen from locking (Screen Wake Lock) while it's
+    on, and stops when the user leaves the recipe. Browsers only allow this
+    over HTTPS, so on a plain `http://` address the switch says so instead.
 - **This week:** chosen meals at the top (removable), then the combined list
   grouped by store section. Each line can be ticked to mean "already have it";
   ticked lines are left out of the copy. **Copy list** puts the remaining
