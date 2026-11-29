@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from fastapi.templating import Jinja2Templates
 
@@ -34,6 +35,26 @@ def ingredient_line(ing) -> str:
     return f"{text}, {ing.note}" if ing.note else text
 
 
+def ingredient_amount(ing) -> str:
+    """'2 lb' for the amount column of the recipe view; '' when unstated."""
+    return " ".join(p for p in (qty_input(ing.quantity), ing.unit or "") if p)
+
+
+_PLATFORM_NAMES = {"tiktok": "TikTok", "instagram": "Instagram", "youtube": "YouTube"}
+
+
+def source_label(recipe) -> str:
+    """Where a recipe came from: 'TikTok', or a site's host like 'seriouseats.com'."""
+    if not recipe.source_url:
+        return ""
+    if recipe.platform in _PLATFORM_NAMES:
+        return _PLATFORM_NAMES[recipe.platform]
+    host = (urlsplit(recipe.source_url).hostname or "").lower()
+    return host.removeprefix("www.")
+
+
 templates.env.filters["qty_input"] = qty_input
 templates.env.filters["ingredient_line"] = ingredient_line
+templates.env.filters["ingredient_amount"] = ingredient_amount
+templates.env.filters["source_label"] = source_label
 templates.env.globals["SECTIONS"] = SECTIONS
