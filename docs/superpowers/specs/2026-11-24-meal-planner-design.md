@@ -182,7 +182,7 @@ Both are browser-only conveniences; the server and extraction are unchanged.
   - An empty clipboard leaves the box as it was.
 - **Link label** is one line of muted text under the box, updated as the
   user types or pastes. It mirrors the server's rules in
-  `app/extraction/fetch.py` (`is_url`, `detect_platform`) so the label never
+  `app/extraction/platforms.py` (`is_url`, `detect_platform`) so the label never
   promises something extraction won't do:
 
   | Box contains | Label |
@@ -198,9 +198,11 @@ Both are browser-only conveniences; the server and extraction are unchanged.
   this video! https://…"), the server treats it as recipe text, so the label
   says **Recipe text**. That lets the user notice and trim it down to the
   link. The label is announced politely to screen readers (`aria-live`).
-  The server renders `fetch.py`'s platform-to-domain list into the Add page,
-  and the label reads it from there, so adding a platform to `fetch.py`
-  updates the label with no second list to keep in step.
+  The server renders `platforms.py`'s platform-to-domain list into the Add
+  page, and the label reads it from there, so adding a platform to
+  `platforms.py` updates the label with no second list to keep in step.
+  `platforms.py` uses only the standard library, so the pages can import it
+  without loading yt-dlp (which the app loads only when the first job runs).
 
 ### 6.3 Data
 

@@ -28,6 +28,7 @@ meal-planner/
       schema.py           # RecipeDraft dataclasses, validation of Claude JSON
       llm.py              # Claude client: text -> RecipeDraft
       transcribe.py       # audio file -> transcript (swappable interface)
+      platforms.py        # link -> platform (stdlib only; pages use it too)
       fetch.py            # yt-dlp metadata, audio download, thumbnail save
       web.py              # non-social pages: JSON-LD Recipe, else main text
       pipeline.py         # orchestration: platform detect, caption pass, audio pass, fallbacks
@@ -171,9 +172,11 @@ Added after v0.7.0. Each task is one PR with a CHANGELOG entry under
 and 6.6 (revised 2026-11-29).
 
 ### 13. Add page: Paste button and link label (design 6.2.1)
-- `fetch.py`: expose the platform-to-domain list (`_PLATFORM_HOSTS`) through a
-  small public helper so the page can render it. Unit test that it matches
-  `detect_platform` for each platform.
+- `platforms.py` (new, stdlib only): move `SOCIAL_PLATFORMS`, `detect_platform`
+  and `is_url` out of `fetch.py` (which re-exports them), and add
+  `platform_hosts()` so the page can render the domain list. `fetch.py`
+  imports yt-dlp, so pages must not import it. Unit test that the list
+  matches `detect_platform`, and that importing `app.main` doesn't load yt-dlp.
 - `add.html`: a **Paste** button beside the box (`hidden` by default) and a
   muted `aria-live="polite"` label line under it. Render the platform list
   into a `data-` attribute as JSON (Jinja `tojson`, so it stays escaped).
