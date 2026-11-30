@@ -5,6 +5,10 @@
 #   sudo deploy/update.sh            # newest vX.Y.Z tag on main
 #   sudo deploy/update.sh v0.2.0     # a specific tag (also how you roll back)
 #   sudo deploy/update.sh --auto     # what the auto-deploy timer runs (see below)
+#   sudo deploy/update.sh --force    # reinstall even if that tag is already running
+#
+# If the tag is already running and passes its health check, nothing is
+# reinstalled. If it's running but not answering, it's reinstalled (a repair).
 #
 # Only tags whose commit is on main are deployed. If the new release fails its
 # health check (deploy/health-check.sh: up, and from v0.4.0 on reporting the
@@ -37,7 +41,15 @@ HEALTH_CHECK=$(readlink -f "$(dirname "${BASH_SOURCE[0]}")")/health-check.sh
 [[ $EUID -eq 0 ]] || die "run with sudo"
 
 AUTO=0
-if [[ ${1:-} == --auto ]]; then AUTO=1; shift; fi
+FORCE=0
+while [[ ${1:-} == --* ]]; do
+    case $1 in
+        --auto) AUTO=1 ;;
+        --force) FORCE=1 ;;
+        *) die "unknown option $1 (use --auto or --force)" ;;
+    esac
+    shift
+done
 
 # The git checkout to deploy from: $MEAL_PLANNER_REPO (set by the timer), else
 # the checkout this script lives in.
@@ -70,6 +82,21 @@ git_ merge-base --is-ancestor "$TAG^{commit}" "$MAIN" || die "$TAG is not on $MA
 
 PREVIOUS=$(readlink "$PREFIX/current" 2>/dev/null || true)
 RELEASE="$PREFIX/releases/$TAG"
+
+healthy() {  # $1: the tag that should now be running; $2: tries (default: health-check's)
+    local port
+    port=$(sed -n 's/^PORT=//p' "$ENV_FILE" 2>/dev/null | tr -d "\"' " | tail -n1)
+    "$HEALTH_CHECK" "http://127.0.0.1:${port:-8080}/health" "$1" ${2:+"$2"}
+}
+
+# By hand: don't reinstall a release that's already running and answering.
+if [[ $AUTO == 0 && $FORCE == 0 && $PREVIOUS == "$RELEASE" ]]; then
+    if healthy "$TAG" 3 2>/dev/null; then
+        log "$TAG is already running and healthy; nothing to do (--force reinstalls it)"
+        exit 0
+    fi
+    log "$TAG is installed but not answering; reinstalling it"
+fi
 
 if [[ $AUTO == 1 ]]; then
     if [[ $PREVIOUS == "$RELEASE" ]]; then
@@ -119,11 +146,6 @@ activate() {  # point current at a release, install its dependencies, restart
     systemctl restart meal-planner.service || return 1
 }
 
-healthy() {  # $1: the tag that should now be running
-    local port
-    port=$(sed -n 's/^PORT=//p' "$ENV_FILE" 2>/dev/null | tr -d "\"' " | tail -n1)
-    "$HEALTH_CHECK" "http://127.0.0.1:${port:-8080}/health" "$1"
-}
 
 if activate "$RELEASE" && healthy "$TAG"; then
     log "$TAG is up"

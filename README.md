@@ -69,7 +69,11 @@ it. To deploy or roll back by hand:
 cd ~/meal-planner && git fetch --tags origin
 sudo deploy/update.sh          # newest vX.Y.Z tag on main
 sudo deploy/update.sh v0.1.0   # a specific tag, which is also how you roll back
+sudo deploy/update.sh --force  # reinstall even if that tag is already running
 ```
+
+If that tag is already running and its `/health` answers with its version, `update.sh`
+says so and changes nothing. If it's running but not answering, it's reinstalled.
 
 Rolling back by hand puts the newer tags on a skip list (`/opt/meal-planner/skipped-tags`) so
 auto-deploy doesn't undo it; deploying a tag by hand takes it off the list. Releases that fail

@@ -75,3 +75,131 @@ def test_update_checks_the_deployed_version_via_a_resolved_path():
     assert 'healthy "$TAG"' in text
     assert 'healthy "$(basename "$PREVIOUS")"' in text
     assert "curl" not in text.split("healthy()", 1)[1].split("}", 1)[0]
+
+
+# --- update.sh behaviour, in a sandbox -------------------------------------------------
+# A copy of update.sh runs against temp dirs, a throwaway git repo, and fake systemctl,
+# curl (for health-check.sh) and pip that log what they're asked to do.
+
+SANDBOX_SUBS = {
+    "PREFIX=/opt/meal-planner": "PREFIX={root}/opt",
+    "DATA_DIR=/var/lib/meal-planner": "DATA_DIR={root}/data",
+    "ENV_FILE=/etc/meal-planner/.env": "ENV_FILE={root}/env",
+    "exec 9>/run/meal-planner-deploy.lock": "exec 9>{root}/deploy.lock",
+    '[[ $EUID -eq 0 ]] || die "run with sudo"': ":",
+}
+
+
+def _fake(path: Path, body: str) -> None:
+    path.write_text("#!/usr/bin/env bash\n" + body)
+    path.chmod(0o755)
+
+
+@pytest.fixture
+def sandbox(tmp_path):
+    root = tmp_path
+    script = (DEPLOY / "update.sh").read_text()
+    for old, new in SANDBOX_SUBS.items():
+        assert old in script, f"update.sh changed: {old!r} not found"
+        script = script.replace(old, new.format(root=root))
+    bin_dir = root / "bin"
+    bin_dir.mkdir()
+    deploy = root / "deploy"
+    deploy.mkdir()
+    _fake(deploy / "update.sh", script.removeprefix("#!/usr/bin/env bash\n"))
+    _fake(deploy / "health-check.sh", (DEPLOY / "health-check.sh").read_text().split("\n", 1)[1])
+    calls = root / "calls"
+    # /health answers with $root/health if it exists; a restart serves $root/health-after
+    _fake(bin_dir / "curl", f"[[ -f {root}/health ]] && cat {root}/health || exit 7\n")
+    _fake(bin_dir / "sleep", ":\n")  # health-check.sh waits between tries
+    _fake(bin_dir / "journalctl", ":\n")
+    _fake(
+        bin_dir / "systemctl",
+        f'echo "systemctl $*" >>{calls}\n'
+        f"[[ $1 == restart && -f {root}/health-after ]] && cp {root}/health-after {root}/health\n"
+        "exit 0\n",
+    )
+    venv_bin = root / "opt" / "venv" / "bin"
+    venv_bin.mkdir(parents=True)
+    _fake(venv_bin / "pip", f'echo "pip $*" >>{calls}\n')
+    (root / "opt" / "releases").mkdir()
+
+    repo = root / "repo"
+    git = ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@example.invalid"]
+    subprocess.run(["git", "init", "-q", "-b", "main", str(repo)], check=True)
+    for tag in ["v0.10.1", "v0.10.2"]:
+        (repo / "VERSION").write_text(tag)
+        subprocess.run([*git, "add", "VERSION"], check=True)
+        subprocess.run([*git, "commit", "-q", "-m", tag], check=True)
+        subprocess.run([*git, "tag", tag], check=True)
+
+    def running(tag: str) -> None:
+        release = root / "opt" / "releases" / tag
+        release.mkdir(exist_ok=True)
+        (root / "opt" / "current").unlink(missing_ok=True)
+        (root / "opt" / "current").symlink_to(release)
+
+    def health(version: str | None, after: str | None = None) -> None:
+        for name, v in [("health", version), ("health-after", after)]:
+            path = root / name
+            path.unlink(missing_ok=True)
+            if v:
+                path.write_text(f'{{"status": "ok", "version": "{v}"}}')
+
+    def run(*args: str) -> subprocess.CompletedProcess[str]:
+        env = {
+            **os.environ,
+            "PATH": f"{bin_dir}:{os.environ['PATH']}",
+            "MEAL_PLANNER_REPO": str(repo),
+        }
+        return subprocess.run(
+            ["bash", str(deploy / "update.sh"), *args], env=env, capture_output=True, text=True
+        )
+
+    def logged() -> str:
+        return calls.read_text() if calls.exists() else ""
+
+    return type("Sandbox", (), {"running": running, "health": health, "run": run, "calls": logged})
+
+
+def test_update_leaves_a_healthy_current_release_alone(sandbox):
+    sandbox.running("v0.10.2")
+    sandbox.health("0.10.2")
+    result = sandbox.run()
+    assert result.returncode == 0, result.stderr
+    assert "v0.10.2 is already running" in result.stdout
+    assert "pip" not in sandbox.calls() and "restart" not in sandbox.calls()
+
+
+def test_update_force_reinstalls_the_current_release(sandbox):
+    sandbox.running("v0.10.2")
+    sandbox.health("0.10.2", after="0.10.2")
+    result = sandbox.run("--force")
+    assert result.returncode == 0, result.stderr
+    assert "pip install" in sandbox.calls()
+    assert "systemctl restart meal-planner.service" in sandbox.calls()
+    assert "v0.10.2 is up" in result.stdout
+
+
+def test_update_reinstalls_a_current_release_that_is_not_healthy(sandbox):
+    sandbox.running("v0.10.2")
+    sandbox.health(None, after="0.10.2")  # down until restarted
+    result = sandbox.run()
+    assert result.returncode == 0, result.stderr
+    assert "not answering" in result.stdout
+    assert "systemctl restart meal-planner.service" in sandbox.calls()
+
+
+def test_update_deploys_a_newer_release(sandbox):
+    sandbox.running("v0.10.1")
+    sandbox.health("0.10.1", after="0.10.2")
+    result = sandbox.run()
+    assert result.returncode == 0, result.stderr
+    assert "Deploying v0.10.2 (was v0.10.1)" in result.stdout
+    assert "systemctl restart meal-planner.service" in sandbox.calls()
+
+
+def test_update_rejects_unknown_options(sandbox):
+    result = sandbox.run("--frce")
+    assert result.returncode != 0
+    assert "unknown option --frce" in result.stderr
