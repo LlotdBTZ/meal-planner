@@ -24,14 +24,6 @@ or known weakness.
 - [ ] **P1** On the iPhone, check that sharing a TikTok through the Shortcut still starts
       reading straight away (Safari should send `Sec-Fetch-Site: none`). A link to
       `/add?url=` from another site should only fill in the box.
-- [ ] **P2** Remaining findings from the 2026-11-29 code review (`fix/review-findings`
-      fixed amounts, double-saved reviews, download size and Add autostart):
-      Notes lose their line breaks on save (`editor._text`); Servings like "²" give a 500
-      (`isdigit` then `int`); after the login expires, a no-JS form POST ends on a 405
-      (`require_login` puts the POST path in `next`); the Add page polls forever on a 404
-      or 5xx (`app.js` `poll`); without JS, a search with `&`/`#`/`%`/`+` comes back wrong
-      after +/− (`home.html` `next` is encoded once); missing type hints in `pages.py` and
-      `templating.py`.
 - [ ] **P3** `debt` The plan text ("Mon: Tacos") is built twice: by `plan_text()` in
       `app/listtext.py` and by `updatePlanText()` in `app/static/app.js`, so the page
       can update without a reload. A change to the format must be made in both places.

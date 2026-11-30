@@ -7,6 +7,7 @@ into quantity/unit/item/section (cheap, because the text is short).
 from __future__ import annotations
 
 import json
+from collections.abc import Iterator
 from dataclasses import dataclass
 from html import unescape
 from html.parser import HTMLParser
@@ -76,7 +77,7 @@ def _is_recipe(node: Any) -> bool:
     return t == "Recipe" or (isinstance(t, list) and "Recipe" in t)
 
 
-def _walk(node: Any):
+def _walk(node: Any) -> Iterator[dict[str, Any]]:
     if isinstance(node, list):
         for n in node:
             yield from _walk(n)

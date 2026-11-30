@@ -244,3 +244,77 @@ test("trying again starts a fresh list", async () => {
   assert.equal(page.hint.hidden, false);
   assert.equal(page.error.hidden, true);
 });
+
+// Bug: the poller only stopped on done, failed or 401, so a lost job (404) or a
+// broken server (5xx with an HTML body) kept the page on "Starting…" forever.
+// Mirror initAdd() in app.js: errors in a row it puts up with, and the most checks
+// (about ten minutes at one a second) before it gives up.
+const MAX_POLL_ERRORS = 30;
+const MAX_POLLS = 600;
+
+function brokenServer(answers) {
+  // POST starts job 7; each GET answers with the next response (the last one repeats)
+  const queue = [...answers];
+  let polls = 0;
+  const server = async (url, opts = {}) => {
+    if (opts.method === "POST") return { ok: true, status: 200, json: async () => ({ id: 7 }) };
+    polls += 1;
+    const answer = queue.length > 1 ? queue.shift() : queue[0];
+    if (answer === "offline") throw new TypeError("Failed to fetch");
+    if (typeof answer === "number") {
+      return { ok: false, status: answer, json: async () => { throw new SyntaxError("not JSON"); } };
+    }
+    return { ok: true, status: 200, json: async () => answer };
+  };
+  server.polls = () => polls;
+  return server;
+}
+
+test("a job the server has lost stops polling and says so", async () => {
+  const fetch = brokenServer([404]);
+  const page = addPage({ source: "2 cups rice", fetch });
+  await startJob(page);
+  await nextPoll(page);
+  assert.equal(page.error.hidden, false);
+  assert.match(page.error.textContent, /lost track/);
+  assert.equal(page.submit.disabled, false);
+  await nextPoll(page);
+  assert.equal(fetch.polls(), 1, "no more polling");
+});
+
+test("server errors are retried for a while, then reported", async () => {
+  const fetch = brokenServer([500]);
+  const page = addPage({ source: "2 cups rice", fetch });
+  await startJob(page);
+  for (let i = 0; i < MAX_POLL_ERRORS - 1; i += 1) await nextPoll(page);
+  assert.equal(page.error.hidden, true, "a few errors in a row are tolerated");
+  await nextPoll(page);
+  assert.equal(page.error.hidden, false);
+  assert.match(page.error.textContent, /Couldn't check on the recipe/);
+  assert.equal(page.submit.textContent, "Try again");
+  await nextPoll(page);
+  assert.equal(fetch.polls(), MAX_POLL_ERRORS, "no more polling");
+});
+
+test("dropped Wi-Fi is retried, and the count starts over once it's back", async () => {
+  const offline = Array(MAX_POLL_ERRORS - 1).fill("offline");
+  const fetch = brokenServer([...offline, { status: "running", stage: "Reading your text…" },
+    ...offline, { status: "done" }]);
+  const page = addPage({ source: "2 cups rice", fetch });
+  await startJob(page);
+  for (let i = 0; i < 2 * offline.length + 2; i += 1) await nextPoll(page);
+  assert.equal(page.error.hidden, true);
+  assert.equal(page.app.window.location, "/review/7");
+});
+
+test("a job that never finishes is given up on", async () => {
+  const fetch = brokenServer([{ status: "running", stage: "Listening to the video…" }]);
+  const page = addPage({ source: "https://www.tiktok.com/@a/video/1", fetch });
+  await startJob(page);
+  for (let i = 0; i < MAX_POLLS - 1; i += 1) await nextPoll(page);
+  assert.equal(page.error.hidden, true);
+  await nextPoll(page);
+  assert.equal(page.error.hidden, false);
+  assert.match(page.error.textContent, /taking too long/);
+  assert.deepEqual(steps(page), [["Listening to the video", "failed"]]);
+});

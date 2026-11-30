@@ -87,7 +87,7 @@ def create_app(settings: Settings | None = None, runner: jobs.Runner | None = No
     app.state.jobs = worker
 
     @app.exception_handler(LoginRequired)
-    def _login_required(request: Request, exc: LoginRequired):
+    def _login_required(request: Request, exc: LoginRequired) -> Response:
         return login_redirect(exc)
 
     version = _installed_version()

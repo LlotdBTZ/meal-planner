@@ -30,6 +30,14 @@ def _text(form: FormData, key: str, limit: int = 500) -> str | None:
     return value or None
 
 
+def _multiline(form: FormData, key: str, limit: int) -> str | None:
+    """Like _text, but keeps line breaks (one blank line at most between paragraphs)."""
+    values = _strings(form, key)
+    lines = [" ".join(line.split()) for line in (values[-1] if values else "").splitlines()]
+    text = re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip()[:limit]
+    return text or None
+
+
 @dataclass
 class EditorResult:
     recipe: Recipe
@@ -45,7 +53,8 @@ def parse_editor_form(form: FormData) -> EditorResult:
     servings_raw = _text(form, "servings", 10)
     servings = None
     if servings_raw:
-        if servings_raw.isdigit() and 0 < int(servings_raw) <= 100:
+        # isascii(): isdigit() is also true for "²" and "٣", which int() can't read
+        if servings_raw.isascii() and servings_raw.isdigit() and 0 < int(servings_raw) <= 100:
             servings = int(servings_raw)
         else:
             errors.append("Servings should be a whole number.")
@@ -98,7 +107,7 @@ def parse_editor_form(form: FormData) -> EditorResult:
         source_url=source_url,
         platform=platform if platform in _PLATFORMS else None,
         thumbnail_path=safe_thumbnail(_text(form, "thumbnail_path", 60)),
-        notes=_text(form, "notes", 2000),
+        notes=_multiline(form, "notes", 2000),
         steps=steps or None,
     )
     return EditorResult(recipe=recipe, errors=errors)

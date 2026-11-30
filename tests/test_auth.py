@@ -148,3 +148,33 @@ def test_rate_limiter_window_expires():
     limiter.record_failure("ip")
     limiter.reset("ip")
     assert not limiter.is_blocked("ip")
+
+
+@pytest.mark.parametrize(
+    "path, headers, expected",
+    [
+        # the page the form said to come back to
+        ("/week/add/5?next=/%3Fq%3Dtacos", {}, "/?q=tacos"),
+        ("/week/clear?next=/week", {}, "/week"),
+        # no next: the page the form was on, if it's this app
+        ("/recipe/5/edit", {"referer": "http://testserver/recipe/5/edit"}, "/recipe/5/edit"),
+        ("/review/3", {"referer": "http://testserver/review/3?x=1"}, "/review/3?x=1"),
+        # never another site, and never the POST-only address itself
+        ("/week/add/5?next=https://evil.example", {}, "/"),
+        ("/week/add/5", {"referer": "https://evil.example/week"}, "/"),
+        ("/week/add/5", {}, "/"),
+    ],
+)
+def test_expired_login_on_a_form_post_comes_back_to_a_page(client, path, headers, expected):
+    # Bug: next was the POST's own address, so after logging in the browser did a GET
+    # on a POST-only route (/week/add/5) and got "Method Not Allowed".
+    resp = client.post(path, headers=headers)
+    assert resp.status_code == 303
+    resp = login(client, next_=parse_next(resp.headers["location"]))
+    assert resp.headers["location"] == expected
+
+
+def parse_next(location):
+    from urllib.parse import parse_qs, urlsplit
+
+    return parse_qs(urlsplit(location).query)["next"][0]

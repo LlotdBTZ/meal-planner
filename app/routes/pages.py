@@ -23,7 +23,11 @@ router = APIRouter(dependencies=[Depends(require_login)])
 
 
 def render(
-    request: Request, conn, template: str, context: dict[str, Any], status: int = 200
+    request: Request,
+    conn: sqlite3.Connection,
+    template: str,
+    context: dict[str, Any],
+    status: int = 200,
 ) -> Response:
     context = {
         "week_count": len(recipes.week_recipe_ids(conn)),
@@ -44,7 +48,7 @@ def back(request: Request, default: str = "/") -> Response:
     return RedirectResponse(safe_next(request.query_params.get("next") or default), 303)
 
 
-def _recipe_or_404(conn, recipe_id: int) -> Recipe:
+def _recipe_or_404(conn: sqlite3.Connection, recipe_id: int) -> Recipe:
     recipe = recipes.get_recipe(conn, recipe_id)
     if recipe is None:
         raise HTTPException(status_code=404, detail="Recipe not found")

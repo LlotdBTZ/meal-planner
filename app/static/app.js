@@ -466,16 +466,29 @@ function initAdd() {
     button.textContent = "Try again";
   }
 
+  // Checks once a second. Dropped Wi-Fi or a server error is retried, but not forever:
+  // after MAX_POLL_ERRORS in a row, or MAX_POLLS checks in all, it gives up and says so.
+  const MAX_POLL_ERRORS = 30;
+  const MAX_POLLS = 600; // about ten minutes; a long video takes two or three
+  const TOO_LONG = "This is taking too long. Try again, or paste the recipe text instead.";
+
   async function poll(id) {
-    for (;;) {
+    let errors = 0;
+    for (let polls = 1; ; polls += 1) {
       await new Promise((r) => setTimeout(r, 1000));
       let job;
       try {
         const resp = await fetch(`/api/jobs/${id}`, { headers: FETCH_HEADERS });
         if (resp.status === 401) { window.location = `/login?next=${encodeURIComponent(location.pathname + location.search)}`; return; }
+        if (resp.status === 404) { fail("The app lost track of this recipe. Try again."); return; }
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
         job = await resp.json();
+        errors = 0;
       } catch {
-        continue; // flaky Wi-Fi: keep trying
+        errors += 1; // flaky Wi-Fi or a server hiccup: keep trying for a while
+        if (errors >= MAX_POLL_ERRORS) { fail("Couldn't check on the recipe. Check your Wi-Fi and try again."); return; }
+        if (polls >= MAX_POLLS) { fail(TOO_LONG); return; }
+        continue;
       }
       if (job.stage) showStage(job.stage);
       if (job.status === "done") {
@@ -484,6 +497,7 @@ function initAdd() {
         return;
       }
       if (job.status === "failed") { fail(job.error); return; }
+      if (polls >= MAX_POLLS) { fail(TOO_LONG); return; }
     }
   }
 
