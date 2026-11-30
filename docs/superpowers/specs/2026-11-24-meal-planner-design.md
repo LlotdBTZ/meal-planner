@@ -7,6 +7,9 @@ Revised 2026-11-29 (approved in #39): Paste button and link label on Add
 Revised 2026-11-30 (awaiting owner approval): Cook Mode crosses off
 ingredients and steps (2, 6.1, 6.1.1); steps are no longer a non-goal, only
 editing them is.
+Revised 2026-11-30 (awaiting owner approval): on phones the review/edit form
+shows each ingredient as one readable line, opened to edit (6.1, 6.1.2);
+removing a row can be undone.
 
 ## 1. Intent
 
@@ -131,7 +134,8 @@ without grocery-store integration.
 - **Review:** editable form. Each ingredient row: quantity, unit, item, note,
   plus a store-section dropdown. Warnings from extraction shown at the top
   (e.g. "amounts weren't stated for 2 ingredients"). Nothing is saved until
-  Save is pressed.
+  Save is pressed. On phones each ingredient is shown as one readable line
+  and opened to edit (6.1.2). The Edit recipe page uses the same form.
 - **Recipe:** photo, name, servings, ingredient count, a link to the original,
   and the ingredients with amounts in their own column. Two cooking aids sit
   above the ingredients:
@@ -172,6 +176,36 @@ doesn't touch the grocery list. Cross-offs last until the user leaves the
 page, or turns Cook Mode off (which clears them, so the next cook starts
 fresh). Scaling still works in Cook Mode, and crossed-off ingredients stay
 crossed off when the amounts change.
+
+#### 6.1.2 Ingredient rows on phones (review and edit)
+
+Most of the review is reading, not changing: checking that "2 lb beef chuck"
+is right. On a phone, five fields per row make that hard to scan. So below
+640px wide (where the fields no longer fit on one line):
+
+- **Each ingredient is one line** that reads like the recipe page:
+  "2 lb beef chuck, cubed", with its store section as a small label beside
+  it. If the extracted text differed, "Originally: …" sits under it in muted
+  text, as today.
+- **Tapping a line opens it** to show its fields (amount, unit, ingredient,
+  note, section, remove), and focus moves to the amount. Tapping the line
+  again, or opening another row, closes it. One row is open at a time. The
+  line updates as the fields change.
+- **Rows that need attention start open:** a row with no ingredient name, and
+  a new row from **Add an ingredient** (focus goes to its amount, as today).
+- **Removing a row can be undone.** "Removed onion. Undo" shows for about 5
+  seconds, and Undo puts the row back where it was. Nothing is saved until
+  Save, as before.
+- The line is a real button (`aria-expanded`, controlling the fields), so it
+  works by keyboard and screen reader. Tap targets are at least 44px.
+
+On wider screens every row stays open on one line, as today. Without
+JavaScript every row is shown open, as today, so the form still works.
+Nothing about saving, validation, or the data changes: the same fields are
+posted.
+
+Not included: reordering rows. The original build plan listed it (task 8),
+but it was never built; it can follow later if it's missed.
 
 ### 6.2 Getting a recipe from a link
 
