@@ -182,6 +182,7 @@ ln -sf ../../scripts/git-hooks/pre-commit .git/hooks/pre-commit  # pre-commit ho
 cp .env.example .env               # set APP_PASSWORD and SESSION_SECRET at least
 .venv/bin/python -m app.main       # http://localhost:8080
 .venv/bin/pytest -q                # tests never touch the network or need API keys
+node --test 'tests/js/*.test.mjs'  # app.js tests (Node 22+, nothing to install)
 .venv/bin/ruff check . && .venv/bin/ruff format --check .
 ```
 
