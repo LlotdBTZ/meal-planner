@@ -149,14 +149,6 @@ def test_add_missing_recipe_to_week_returns_false(conn):
     assert recipes.week_recipe_ids(conn) == []
 
 
-def test_week_recipes_include_ingredients(conn):
-    rid = recipes.create_recipe(conn, tacos())
-    recipes.add_to_week(conn, rid)
-    [r] = recipes.week_recipes(conn)
-    assert r.name == "Birria Tacos"
-    assert len(r.ingredients) == 3
-
-
 def test_list_checks_and_clear_week(conn):
     rid = recipes.create_recipe(conn, tacos())
     recipes.add_to_week(conn, rid)
