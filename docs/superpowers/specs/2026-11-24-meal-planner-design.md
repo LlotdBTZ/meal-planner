@@ -2,8 +2,11 @@
 
 Date: 2026-11-24
 Status: Approved by owner 2026-11-24
-Revised 2026-11-29 (awaiting owner approval): Paste button and link label on
-Add (6.1, 6.2.1); Share list on This week (6.1, 6.6).
+Revised 2026-11-29 (approved in #39): Paste button and link label on Add
+(6.1, 6.2.1); Share list on This week (6.1, 6.6).
+Revised 2026-11-30 (awaiting owner approval): Cook Mode crosses off
+ingredients and steps (2, 6.1, 6.1.1); steps are no longer a non-goal, only
+editing them is.
 
 ## 1. Intent
 
@@ -38,8 +41,11 @@ without grocery-store integration.
 **Non-goals (for now)**
 - Multiple users, sign-up, or accounts.
 - Ordering groceries or connecting to stores.
-- Cooking steps/instructions. Only name and ingredients are required; steps
-  may be stored if extraction gets them for free, but no UI work goes into them.
+- Writing or editing cooking steps. Only name and ingredients are required.
+  Steps are stored when extraction gets them for free and shown read-only on
+  the recipe page, where Cook Mode can cross them off (6.1.1). There is no
+  step editor, the review screen doesn't show them, and editing a recipe
+  keeps its steps as they were.
 - A native iOS app or App Store listing.
 - Nutrition, cost estimates, or a pantry inventory.
 - Meal calendar by day. The plan is "this week's meals," not Monday/Tuesday slots.
@@ -131,15 +137,41 @@ without grocery-store integration.
   above the ingredients:
   - **½× / 1× / 2×** rescales the amounts and servings shown on the page. It
     is display only: it isn't saved and doesn't change the grocery list.
-  - **Cook Mode** keeps the screen from locking (Screen Wake Lock) while it's
-    on, and stops when the user leaves the recipe. Browsers only allow this
-    over HTTPS, so on a plain `http://` address the switch says so instead.
+  - **Cook Mode** is for cooking from the phone: larger text, tap to cross off
+    ingredients and steps as you go, and the screen kept awake (6.1.1).
 - **This week:** chosen meals at the top (removable), then the combined list
   grouped by store section. Each line can be ticked to mean "already have it";
   ticked lines are left out of the copy. **Share list** opens the iOS share
   sheet with the remaining lines (to send straight to Notes or Reminders);
   **Copy list** puts them on the clipboard instead (see 6.6). **Clear week**
   empties the selection.
+
+#### 6.1.1 Cook Mode (recipe page)
+
+A switch above the ingredients, beside ½× / 1× / 2×. It needs JavaScript, like
+scaling; without it the recipe page is unchanged. Turning it on:
+
+- **Keeps the screen awake** (Screen Wake Lock) until it's turned off or the
+  user leaves the recipe, and takes the lock again on coming back to the
+  tab. Browsers only allow this over HTTPS. On a plain `http://` address
+  Cook Mode still works, and a hint under the switch says the screen may
+  still lock there. (Before this change the switch was hidden on `http://`.)
+- **Makes the ingredients and steps larger** (about 1.25×) so they can be
+  read at arm's length. The rest of the page stays the same size.
+- **Opens the Steps section**, if the recipe has steps. The user can still
+  close it.
+- **Lets the user cross things off.** Tapping an ingredient or a step
+  crosses it off (struck through and muted); tapping again brings it back.
+  Each one is a real button (`aria-pressed`), so it works by keyboard and
+  screen reader, with a tap target of at least 44px. The first step not yet
+  crossed off is marked as the current one (an accent bar and bold text),
+  so it's easy to find your place.
+
+Crossing off is display only, like scaling: nothing is saved, and it
+doesn't touch the grocery list. Cross-offs last until the user leaves the
+page, or turns Cook Mode off (which clears them, so the next cook starts
+fresh). Scaling still works in Cook Mode, and crossed-off ingredients stay
+crossed off when the amounts change.
 
 ### 6.2 Getting a recipe from a link
 
@@ -165,7 +197,7 @@ without grocery-store integration.
 Extraction runs in a background task; the Add page polls a status endpoint.
 Only one extraction runs at a time (Pi memory).
 
-### 6.2.1 Paste button and link label (Add page)
+#### 6.2.1 Paste button and link label (Add page)
 
 Both are browser-only conveniences; the server and extraction are unchanged.
 
