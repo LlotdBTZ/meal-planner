@@ -5,6 +5,13 @@ All notable changes to this project are noted here. Versions follow
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-11-30
+
+### Changed
+
+- The copied or shared grocery list is easier to read: each item now starts with
+  "- ", and there's a blank line between store sections.
+
 ## [0.17.5] - 2026-11-30
 
 ### Fixed
