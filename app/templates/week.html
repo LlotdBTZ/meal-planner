@@ -6,6 +6,8 @@
 </header>
 
 {% if meals %}
+<div class="week-layout">
+<section class="week-meals" aria-label="Meals">
 <h2 class="eyebrow">{{ meals|length }} {{ "meal" if meals|length == 1 else "meals" }}</h2>
 <ul class="meals group">
   {% for m in meals %}
@@ -26,8 +28,10 @@
   </li>
   {% endfor %}
 </ul>
+</section>
 
-<h2 class="list-head">Grocery list</h2>
+<section class="week-list" aria-labelledby="list-head">
+<h2 class="list-head" id="list-head">Grocery list</h2>
 <p class="hint">Tick what you already have. It won't be copied.</p>
 
 {% for section, lines in sections.items() %}
@@ -58,6 +62,8 @@
   <textarea class="visually-hidden" data-notes-text readonly aria-hidden="true" tabindex="-1">{{ notes_text }}</textarea>
   <p class="toast" data-toast role="status" hidden></p>
   <button type="button" class="primary wide" data-copy>Copy list</button>
+</div>
+</section>
 </div>
 {% else %}
 <div class="empty">

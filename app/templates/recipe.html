@@ -1,10 +1,11 @@
 {% extends "base.html" %}
 {% block title %}{{ recipe.name }} · Meal Planner{% endblock %}
 {% block content %}
-<article class="recipe{% if in_week %} in-week{% endif %}">
+<article class="recipe{% if in_week %} in-week{% endif %}{% if recipe.thumbnail_path %} has-photo{% endif %}">
   {% if recipe.thumbnail_path %}
   <img class="recipe-photo" src="/thumbs/{{ recipe.thumbnail_path }}" alt="">
   {% endif %}
+  <div class="recipe-main">
   <header class="page-head">
     <h1>{{ recipe.name }}</h1>
     <ul class="chips">
@@ -72,5 +73,6 @@
       {{ "Remove from this week" if in_week else "Add to this week" }}
     </button>
   </form>
+  </div>
 </article>
 {% endblock %}

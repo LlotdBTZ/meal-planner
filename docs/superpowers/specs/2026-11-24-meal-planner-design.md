@@ -290,8 +290,11 @@ immediately (after login, if needed).
 ### 6.10 Home-screen app
 
 Web app manifest + icons + `apple-mobile-web-app-capable` meta, so Add to
-Home Screen launches full-screen with its own icon. Mobile-first layout;
-desktop just needs to be usable.
+Home Screen launches full-screen with its own icon. Mobile-first layout that
+adapts to the screen: phones get a bottom tab bar and one column; laptops and
+tablets (≥768px) move the tab bar to the top and show the recipe photo beside its
+ingredients and the week's meals beside the grocery list; desktops (≥1280px) get
+a wider recipe grid.
 
 ## 7. Left to the builder
 

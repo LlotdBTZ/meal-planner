@@ -468,3 +468,11 @@ def test_edit_ignores_file_uploads_in_text_fields(client, conn):
         files={"step": ("x.txt", b"boil", "text/plain"), "name": ("n.txt", b"x", "text/plain")},
     )
     assert resp.status_code in (303, 400)
+
+
+def test_recipe_layout_depends_on_photo(client, conn):
+    # wider screens put the photo beside the details; only when there is one
+    with_photo = make_recipe(conn, thumb=THUMB)
+    without = make_recipe(conn, "Plain Toast")
+    assert "has-photo" in client.get(f"/recipe/{with_photo}").text
+    assert "has-photo" not in client.get(f"/recipe/{without}").text
