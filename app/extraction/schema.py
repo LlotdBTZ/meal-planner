@@ -100,6 +100,8 @@ def parse_quantity(value: Any) -> float | None:
     text = str(value).strip()
     if not text:
         return None
+    if text[0] in "-–":  # a negative amount, not a range like "1-2"
+        return None
     for ch, frac in _UNICODE_FRACTIONS.items():
         text = text.replace(ch, f" {frac}")
     # ranges: buy enough for the upper end

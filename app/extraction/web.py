@@ -122,7 +122,10 @@ def recipe_to_text(recipe: dict[str, Any]) -> str:
     if recipe.get("recipeYield"):
         lines.append(f"Yield: {_as_text(recipe['recipeYield'])}")
     lines.append("Ingredients:")
-    lines += [f"- {_as_text(i)}" for i in recipe.get("recipeIngredient") or []]
+    ingredients = recipe.get("recipeIngredient") or []
+    if isinstance(ingredients, str):  # some sites give one string, not a list
+        ingredients = [ingredients]
+    lines += [f"- {_as_text(i)}" for i in ingredients]
     steps = recipe.get("recipeInstructions") or []
     if isinstance(steps, str):
         steps = [steps]

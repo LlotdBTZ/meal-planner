@@ -177,3 +177,10 @@ def test_jsonld_image_is_always_a_string_or_none(image, expected):
     recipe = {"@type": "Recipe", "name": "Soup", "image": image, "recipeIngredient": ["salt"]}
     html = f'<script type="application/ld+json">{json.dumps(recipe)}</script>'
     assert parse_page(html).image_url == expected
+
+
+def test_jsonld_ingredients_given_as_one_string_stay_one_line():
+    # Bug: a string was walked letter by letter, one "- x" line per character.
+    recipe = {"@type": "Recipe", "name": "Soup", "recipeIngredient": "2 eggs, 1 cup flour"}
+    html = f'<script type="application/ld+json">{json.dumps(recipe)}</script>'
+    assert parse_page(html).text == "Recipe: Soup\nIngredients:\n- 2 eggs, 1 cup flour"

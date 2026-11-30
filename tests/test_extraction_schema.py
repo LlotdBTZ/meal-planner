@@ -116,6 +116,11 @@ def test_not_a_dict_raises_friendly_error():
         (1e308, None),
         ("10001", None),
         ("10000", 10000.0),
+        # Bug: "-2" split like the range "1-2" and came back as 2
+        ("-2", None),
+        ("–2", None),
+        ("- 2", None),
+        (-2, None),
     ],
 )
 def test_parse_quantity(value, expected):
