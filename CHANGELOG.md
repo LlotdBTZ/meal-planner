@@ -5,6 +5,17 @@ All notable changes to this project are noted here. Versions follow
 
 ## [Unreleased]
 
+### Changed
+
+- Layout adapts to the screen: phones keep the bottom tab bar. On laptops and
+  tablets the tab bar moves to the top, recipes show the photo beside the
+  ingredients, and This week puts the meals beside the grocery list. Desktops
+  get a wider recipe grid. Hover effects only appear with a mouse or trackpad.
+
+### Fixed
+
+- The Add page no longer shows "Starting…" before a recipe has been submitted.
+
 ## [0.6.0] - 2026-11-29
 
 ### Added
