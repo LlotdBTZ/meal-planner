@@ -5,6 +5,14 @@ All notable changes to this project are noted here. Versions follow
 
 ## [Unreleased]
 
+### Changed
+
+- Add: while a recipe is being fetched, each step shows in a list ("Fetching the post",
+  "Reading the caption", "Listening to the video"…) with a tick when it's done, instead of a
+  single changing line. If it fails, the step it stopped at is marked and the list stays.
+- Buttons that can't be used right now (like Get recipe while a recipe is being fetched) look
+  dimmed.
+
 ## [0.11.1] - 2026-11-30
 
 ### Fixed

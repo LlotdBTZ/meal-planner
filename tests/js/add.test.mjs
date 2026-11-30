@@ -30,14 +30,19 @@ function addPage({ navigator = {}, source = "", fetch } = {}) {
       "button[type=submit]": submit,
     },
   });
+  const progress = new FakeElement({ hidden: true });
+  const stepsList = new FakeElement();
+  const hint = new FakeElement();
+  const error = new FakeElement({ hidden: true });
   const elements = {
     "[data-add-form]": form,
-    "[data-progress]": new FakeElement({ hidden: true }),
-    "[data-stage]": new FakeElement(),
-    "[data-error]": new FakeElement({ hidden: true }),
+    "[data-progress]": progress,
+    "[data-progress-steps]": stepsList,
+    "[data-progress-hint]": hint,
+    "[data-error]": error,
   };
   const page = loadApp({ elements, navigator, fetch });
-  return { ...page, form, box, label, paste, submit };
+  return { ...page, form, box, label, paste, submit, progress, stepsList, hint, error };
 }
 
 // Mirrors app/extraction/platforms.py: is_url() then detect_platform().
@@ -143,4 +148,99 @@ test("after a failure, Get recipe says Try again and Paste is untouched", async 
   assert.equal(page.paste.textContent, "");
   assert.equal(page.paste.disabled, false);
   assert.equal(page.document.querySelector("[data-error]").textContent, "That link didn't work.");
+});
+
+// Progress steps while a recipe is fetched (design 6.1): a list that grows as the
+// server reports stages; finished steps are ticked, the current one is marked.
+function jobServer(statuses) {
+  // POST /api/jobs starts job 7; each GET /api/jobs/7 answers with the next status
+  const queue = [...statuses];
+  return async (url, opts = {}) => {
+    if (opts.method === "POST") return { ok: true, status: 200, json: async () => ({ id: 7 }) };
+    assert.equal(url, "/api/jobs/7");
+    const body = queue.length > 1 ? queue.shift() : queue[0];
+    return { ok: true, status: 200, json: async () => body };
+  };
+}
+
+const steps = (page) => page.stepsList.childNodes.map((li) => [li.textContent, li.dataset.state]);
+
+async function startJob(page) {
+  await page.form.dispatch("submit");
+  await page.flush();
+}
+async function nextPoll(page) {
+  page.fireTimers(1000); // the poller waits a second between checks
+  await page.flush();
+  await page.flush();
+}
+
+test("each stage the server reports becomes a step; finished steps are ticked", async () => {
+  const page = addPage({
+    source: "https://www.tiktok.com/@a/video/1",
+    fetch: jobServer([
+      { status: "running", stage: "Fetching the post…" },
+      { status: "running", stage: "Fetching the post…" },
+      { status: "running", stage: "Reading the caption…" },
+      { status: "running", stage: "Listening to the video…" },
+    ]),
+  });
+  await startJob(page);
+  assert.equal(page.progress.hidden, false);
+  assert.deepEqual(steps(page), [["Starting…", "current"]]);
+  await nextPoll(page);
+  assert.deepEqual(steps(page), [["Fetching the post…", "current"]], "Starting… is replaced, not ticked");
+  await nextPoll(page);
+  assert.deepEqual(steps(page), [["Fetching the post…", "current"]], "the same stage isn't repeated");
+  await nextPoll(page);
+  await nextPoll(page);
+  assert.deepEqual(steps(page), [
+    ["Fetching the post", "done"],
+    ["Reading the caption", "done"],
+    ["Listening to the video…", "current"],
+  ]);
+});
+
+test("when the recipe is ready the last step is ticked and the review opens", async () => {
+  const page = addPage({
+    source: "2 cups rice",
+    fetch: jobServer([{ status: "running", stage: "Reading your text…" }, { status: "done" }]),
+  });
+  await startJob(page);
+  await nextPoll(page);
+  await nextPoll(page);
+  assert.deepEqual(steps(page), [["Reading your text", "done"]]);
+  assert.equal(page.app.window.location, "/review/7");
+});
+
+test("a failure marks the step it stopped at, keeps the steps, and shows why", async () => {
+  const page = addPage({
+    source: "https://www.tiktok.com/@a/video/1",
+    fetch: jobServer([
+      { status: "running", stage: "Fetching the post…" },
+      { status: "failed", stage: "Fetching the post…", error: "That post is private." },
+    ]),
+  });
+  await startJob(page);
+  await nextPoll(page);
+  await nextPoll(page);
+  assert.deepEqual(steps(page), [["Fetching the post", "failed"]]);
+  assert.equal(page.progress.hidden, false, "you can see how far it got");
+  assert.equal(page.hint.hidden, true, "no 'can take a minute' once it's over");
+  assert.equal(page.error.hidden, false);
+  assert.equal(page.error.textContent, "That post is private.");
+  assert.equal(page.submit.textContent, "Try again");
+});
+
+test("trying again starts a fresh list", async () => {
+  const page = addPage({
+    source: "https://www.tiktok.com/@a/video/1",
+    fetch: jobServer([{ status: "failed", stage: "Fetching the post…", error: "Nope." }]),
+  });
+  await startJob(page);
+  await nextPoll(page);
+  await startJob(page);
+  assert.deepEqual(steps(page), [["Starting…", "current"]]);
+  assert.equal(page.hint.hidden, false);
+  assert.equal(page.error.hidden, true);
 });

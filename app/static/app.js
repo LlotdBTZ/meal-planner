@@ -289,12 +289,35 @@ function initAdd() {
   const form = document.querySelector("[data-add-form]");
   if (!form) return;
   const progress = document.querySelector("[data-progress]");
-  const stage = document.querySelector("[data-stage]");
+  const steps = document.querySelector("[data-progress-steps]");
+  const hint = document.querySelector("[data-progress-hint]");
   const error = document.querySelector("[data-error]");
   const button = form.querySelector("button[type=submit]"); // not Paste, which comes first
 
+  // The steps grow as the server reports stages (design 6.1): which ones happen depends
+  // on the post (e.g. the video is only listened to if the caption has no recipe), so
+  // only steps that have started are shown. "Starting…" is replaced by the first stage.
+  function setStep(li, state) {
+    li.dataset.state = state;
+    if (state !== "current") li.textContent = li.dataset.stage.replace(/…$/, "");
+  }
+
+  function showStage(stage) {
+    const last = steps.lastElementChild;
+    if (last && last.dataset.stage === stage) return;
+    if (last?.dataset.placeholder !== undefined) last.remove();
+    else if (last) setStep(last, "done");
+    const li = document.createElement("li");
+    li.dataset.stage = stage;
+    li.textContent = stage;
+    setStep(li, "current");
+    steps.append(li);
+  }
+
   function fail(message) {
-    progress.hidden = true;
+    const last = steps.lastElementChild;
+    if (last) setStep(last, "failed");
+    hint.hidden = true;
     error.textContent = message;
     error.hidden = false;
     button.disabled = false;
@@ -312,8 +335,12 @@ function initAdd() {
       } catch {
         continue; // flaky Wi-Fi: keep trying
       }
-      if (job.stage) stage.textContent = job.stage;
-      if (job.status === "done") { window.location = `/review/${id}`; return; }
+      if (job.stage) showStage(job.stage);
+      if (job.status === "done") {
+        if (steps.lastElementChild) setStep(steps.lastElementChild, "done");
+        window.location = `/review/${id}`;
+        return;
+      }
       if (job.status === "failed") { fail(job.error); return; }
     }
   }
@@ -321,7 +348,10 @@ function initAdd() {
   async function start() {
     error.hidden = true;
     progress.hidden = false;
-    stage.textContent = "Starting…";
+    hint.hidden = false;
+    for (const li of [...steps.childNodes]) li.remove();
+    showStage("Starting…");
+    steps.lastElementChild.dataset.placeholder = "";
     button.disabled = true;
     try {
       const resp = await fetch("/api/jobs", { method: "POST", body: new FormData(form), headers: FETCH_HEADERS });
