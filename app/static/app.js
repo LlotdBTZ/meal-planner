@@ -177,6 +177,13 @@ async function saveDay(form, select, meal, day, pick) {
     showToast(day === "" ? `${name} has no day now.` : `Moved ${name} to ${heading}.`);
   } catch (error) {
     if (!latest()) return; // a newer pick is on its way; it decides where the meal ends up
+    if (error.status === undefined) {
+      // No answer (timed out or lost the connection): the server may have saved it, so
+      // putting the meal back could be wrong too. Leave it and say what to do.
+      showToast("Couldn't tell if that saved. Check your Wi-Fi, then refresh the page.");
+      return;
+    }
+    // The server answered without saving: put the meal back on its saved day.
     select.value = select.dataset.saved;
     moveMeal(meal, select.dataset.saved); // no focus: the user may have moved on
     if (error.status >= 400 && error.status < 500) {

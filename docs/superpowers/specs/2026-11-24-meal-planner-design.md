@@ -181,12 +181,14 @@ without grocery-store integration.
   there), which goes back on its day if it's added back within 7 days. Clear
   week forgets those days (and Undo of the clear brings them back).
   With JavaScript the day saves as soon as it's picked and the meal moves under
-  its new heading (in the order meals were added), keeping focus on the picker,
-  and a status line says "Moved Tacos to Wednesday." Focus returns to the
+  its new heading (in the order meals were added), and a status line says
+  "Moved Tacos to Wednesday." Focus returns to the
   picker after the move only when the keyboard was used (on iPhone, focusing a
   select after a tap can reopen its picker). Quick changes save one at
-  a time, so the last pick wins. A failed save puts the meal back and says why
-  (Wi-Fi, or "refresh the page" if the meal left this week elsewhere). Without
+  a time, so the last pick wins. A save the server turns down puts the meal back
+  and says why ("refresh the page" if the meal left this week elsewhere). A save
+  with no answer (timeout, no connection) may still have happened, so the meal
+  stays put and the page says to check the Wi-Fi and refresh. Without
   JavaScript, a **Set** button beside the picker submits it (app.js hides it),
   and a day that can't be set shows a plain message at the top. Undo puts a
   meal back on its day (also if it was re-added with no day in the meantime);

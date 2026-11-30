@@ -8,6 +8,7 @@ import { FakeElement, loadApp } from "./harness.mjs";
 const SAVED = { ok: true, status: 204, redirected: false, url: "http://meals/week/day/1" };
 const LOGGED_OUT = { ok: true, status: 200, redirected: true, url: "http://meals/login?next=%2Fweek" };
 const GONE = { ok: false, status: 404, redirected: false, url: "http://meals/week/day/1" };
+const BROKEN = { ok: false, status: 500, redirected: false, url: "http://meals/week/day/1" };
 
 /** A meal row as week.html renders it: li[data-rank] > form[data-day] > select, + name. */
 function meal(id, name, day, rank) {
@@ -145,10 +146,8 @@ test("taking every meal off its day drops the plan from the copied list", async 
   assert.equal(toast.textContent, "Curry has no day now.");
 });
 
-test("a failed save puts the meal back and says so", async () => {
-  const { pick, soup, groups: [, wed, , none], area, toast, flush } = weekPage(async () => {
-    throw new TypeError("Load failed");
-  });
+test("a save the server turned down puts the meal back and says so", async () => {
+  const { pick, soup, groups: [, wed, , none], area, toast, flush } = weekPage(async () => BROKEN);
   await pick(soup, "2");
   await flush();
   assert.deepEqual(names(none), ["Soup"]);
@@ -157,6 +156,19 @@ test("a failed save puts the meal back and says so", async () => {
   assert.equal(soup.select.value, "", "the picker shows the saved day again");
   assert.equal(area.value, "Mon: Tacos\nWed: Curry\nNo day: Soup\n\nProduce\nonion");
   assert.match(toast.textContent, /Couldn't save that. Check your Wi-Fi/);
+});
+
+// Bug: a save that timed out (or lost its connection) was put back, but the server may
+// have saved it anyway, so the page and the database disagreed.
+test("a save with no answer stays put and says to refresh", async () => {
+  const { pick, soup, groups: [, wed], toast, flush } = weekPage(async () => {
+    throw Object.assign(new Error("aborted"), { name: "AbortError" });
+  });
+  await pick(soup, "2");
+  await flush();
+  assert.deepEqual(names(wed), ["Soup", "Curry"], "not moved back: it may have saved");
+  assert.equal(soup.select.value, "2");
+  assert.equal(toast.textContent, "Couldn't tell if that saved. Check your Wi-Fi, then refresh the page.");
 });
 
 test("a change the server refuses doesn't blame the Wi-Fi", async () => {
@@ -208,9 +220,9 @@ test("an older save failing doesn't undo a newer pick", async () => {
   assert.deepEqual(names(fri), ["Soup"], "still where the user put it");
   assert.equal(soup.select.value, "4");
   assert.equal(toast.hidden, true);
-  calls[1].reject(new TypeError("Load failed"));
+  calls[1].resolve(BROKEN);
   await flush();
-  // the newest pick failed too: back to the last day that was saved
+  // the newest pick was turned down: back to the last day that was saved
   assert.deepEqual(names(none), ["Soup"]);
   assert.equal(soup.select.value, "");
 });
@@ -223,7 +235,7 @@ test("putting a meal back after a failed save doesn't steal focus", async () => 
   pick(soup, "2");
   await flush();
   soup.select.focused = false; // the user moved on
-  calls[0].reject(new TypeError("Load failed"));
+  calls[0].resolve(BROKEN);
   await flush();
   assert.equal(soup.select.value, "");
   assert.equal(soup.select.focused, false);

@@ -228,12 +228,14 @@ def _read_undo(request: Request, token: str) -> dict[str, Any] | None:
         # [recipe_id, day] pairs; tokens from before days have none
         days = {int(rid): _parse_day(day) for rid, day in data["s"].get("days", [])}
         # after a clear: days remembered for meals taken off before it
-        removed = {int(rid): _parse_day(d) for rid, d in data["s"].get("removed_days", [])}
+        removed = {
+            int(rid): (_parse_day(d), str(at)) for rid, d, at in data["s"].get("removed_days", [])
+        }
         checked = [str(key)[:200] for key in data["s"]["checked"]]
         return {
             "meals": meals,
             "days": {rid: day for rid, day in days.items() if day is not None},
-            "removed_days": {rid: day for rid, day in removed.items() if day is not None},
+            "removed_days": {rid: (d, at) for rid, (d, at) in removed.items() if d is not None},
             "checked": checked,
             "message": str(data["m"]),
         }
@@ -270,15 +272,16 @@ def week(
     undo_notice = _read_undo(request, undo) if undo else None
     if undo_notice:
         undo_notice["token"] = undo
-    meals = recipes.week_recipes(conn)  # in week order: by day, then no day yet
-    days = recipes.week_days(conn)
-    added = recipes.week_added_order(conn)
+    # Days and order come from one query, so every meal shown has both. A recipe
+    # deleted meanwhile (get_recipe is None) is left out.
+    entries = recipes.week_entries(conn)  # (id, day) in the order added
+    by_id = {rid: r for rid, _ in entries if (r := recipes.get_recipe(conn, rid))}
+    entries = [(rid, day) for rid, day in entries if rid in by_id]
     # where each meal sorts within its day, so app.js can put a moved meal in its place
-    rank = {rid: i for i, rid in enumerate(added)}
+    rank = {rid: i for i, (rid, _) in enumerate(entries)}
     # The list is combined in the order meals were added, so picking a day (which
     # app.js does without a reload) never changes it.
-    by_id = {m.id: m for m in meals}
-    lines = combine_meals([by_id[rid] for rid in added if rid in by_id])
+    lines = combine_meals([by_id[rid] for rid, _ in entries])
     checked = recipes.checked_items(conn)
     sections: dict[str, list] = {}
     for line in lines:
@@ -288,7 +291,12 @@ def week(
         {"key": str(i), "name": name, "short": name[:3], "meals": []}
         for i, name in enumerate(recipes.DAYS)
     ] + [{"key": "", "name": "No day yet", "short": "No day", "meals": []}]
-    planned = [(by_id[rid], day) for rid, day in days.items() if rid in by_id]
+    # week order: by day, then no day yet (sorted() keeps the added order within a day)
+    planned = sorted(
+        ((by_id[rid], day) for rid, day in entries),
+        key=lambda entry: len(recipes.DAYS) if entry[1] is None else entry[1],
+    )
+    meals = [m for m, _ in planned]
     for m, day in planned:
         day_groups[len(recipes.DAYS) if day is None else day]["meals"].append((m, day))
     plan = plan_text((m.name, day) for m, day in planned)
