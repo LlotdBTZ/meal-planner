@@ -521,8 +521,11 @@ legend {
 }
 
 /* --- Laptop and tablet ------------------------------------------------------------ */
+/* Needs height as well as width: a phone on its side (about 844x390) is as wide as a
+   small laptop but too short for a top tab bar and two columns, so it keeps the phone
+   layout. Tablets and laptop windows are far taller than 32rem (512px). */
 
-@media (min-width: 48rem) {
+@media (min-width: 48rem) and (min-height: 32rem) {
   :root { --page-max: 64rem; --page-pad: 2rem; --bottom-chrome: 0px; }
   body { padding-top: calc(var(--tabbar) + 1rem); padding-bottom: 2.5rem; }
   body.bare { padding-top: 0; }
@@ -564,7 +567,7 @@ legend {
 
 /* --- Desktop --------------------------------------------------------------------- */
 
-@media (min-width: 80rem) {
+@media (min-width: 80rem) and (min-height: 32rem) {
   :root { --page-max: 76rem; --page-pad: 2.5rem; }
   .grid { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 1.5rem; }
   .recipe.has-photo, .week-layout { gap: 4rem; }
