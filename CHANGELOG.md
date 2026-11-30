@@ -5,6 +5,20 @@ All notable changes to this project are noted here. Versions follow
 
 ## [Unreleased]
 
+## [0.17.3] - 2026-11-30
+
+### Fixed
+
+- Cancel on the Edit recipe form goes back to the recipe again after a save that needed
+  fixing, instead of an error page.
+- A recipe is no longer lost because its photo couldn't be saved. The recipe is kept,
+  just without a photo. Photos given as a relative link on a web page now load.
+- Get recipe with an expired login goes to the login page and back to Add, instead of
+  showing "Not logged in" over and over. A problem on the app's side no longer says to
+  check your Wi-Fi.
+- Each deploy keeps its own copy of the database from before the upgrade (the newest 3),
+  so that night's backup can't replace it. This starts with the deploy after this one.
+
 ## [0.17.2] - 2026-11-30
 
 ### Fixed
