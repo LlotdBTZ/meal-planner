@@ -10,7 +10,7 @@
     <ul class="chips">
       {% set n = recipe.ingredients|length %}
       <li>{{ n }} {{ "ingredient" if n == 1 else "ingredients" }}</li>
-      {% if recipe.servings %}<li>serves {{ recipe.servings }}</li>{% endif %}
+      {% if recipe.servings %}<li data-scaled data-half="serves {{ recipe.servings|scaled_quantity(0.5) }}" data-double="serves {{ recipe.servings|scaled_quantity(2) }}">serves {{ recipe.servings }}</li>{% endif %}
       {% if in_week %}<li class="accent">In this week</li>{% endif %}
     </ul>
     {% set source = recipe|source_label %}
@@ -25,11 +25,25 @@
   </header>
 
   <h2 class="eyebrow">Ingredients</h2>
+  {# Cook Mode and scaling need JavaScript; app.js reveals them. #}
+  <div class="cook-tools" data-cook-tools hidden>
+    <div class="cook-mode">
+      <span id="cook-mode-label">Cook Mode</span>
+      <button type="button" role="switch" aria-checked="false" aria-labelledby="cook-mode-label" class="switch" data-cook-mode hidden></button>
+      <span class="hint" data-cook-mode-unavailable hidden>Needs the https:// address</span>
+    </div>
+    <div class="scale" role="group" aria-label="Scale recipe" data-scale>
+      <button type="button" aria-pressed="false" data-factor="half">½×</button>
+      <button type="button" aria-pressed="true" data-factor="single">1×</button>
+      <button type="button" aria-pressed="false" data-factor="double">2×</button>
+    </div>
+    <p class="hint">Tap ½× or 2× to scale amounts and servings. Cook Mode stops your screen from locking while it's on.</p>
+  </div>
   <ul class="ing-table">
     {% for ing in recipe.ingredients %}
     <li>
       <span class="ing-name">{{ ing.item }}{% if ing.note %}<small>{{ ing.note }}</small>{% endif %}</span>
-      <span class="ing-amt">{{ ing|ingredient_amount }}</span>
+      <span class="ing-amt" data-scaled data-half="{{ ing|ingredient_amount(0.5) }}" data-double="{{ ing|ingredient_amount(2) }}">{{ ing|ingredient_amount }}</span>
     </li>
     {% endfor %}
   </ul>
