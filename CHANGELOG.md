@@ -5,6 +5,26 @@ All notable changes to this project are noted here. Versions follow
 
 ## [Unreleased]
 
+## [0.17.1] - 2026-11-30
+
+### Fixed
+
+- An amount like "inf" or "1e308" is no longer accepted, and one saved earlier no longer
+  breaks This week. Amounts must be a number up to 10,000.
+- Saving a reviewed recipe twice (a double tap, or Back then Save) no longer makes a copy.
+  It goes to the recipe already saved. Deleting a recipe no longer removes a photo that
+  another recipe still shows.
+- A very large page or image linked from a recipe can no longer run the Pi out of memory.
+  Downloads stop as soon as they pass their size limit.
+
+### Security
+
+- A link to the Add page from another website now only fills in the box, and nothing
+  starts until you tap Get recipe. Sharing from TikTok or Instagram with the iPhone
+  Shortcut still starts straight away.
+- The upgrade adds one column to the database (which recipe each review was saved as).
+  Rolling back to 0.17.0 still works.
+
 ## [0.17.0] - 2026-11-30
 
 ### Added
