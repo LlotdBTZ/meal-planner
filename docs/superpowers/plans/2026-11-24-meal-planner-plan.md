@@ -255,3 +255,19 @@ and 6.6 (revised 2026-11-29).
 - Screenshots at 390px (collapsed, one open, undo toast) and 1280px, light and
   dark. CHANGELOG under `[Unreleased]`.
 - Manual: review a real TikTok extraction on the iPhone.
+
+### 17. Links inside share text (design 6.2.2)
+- `platforms.py`: `shared_link(text) -> str | None`. Returns the one
+  social-platform link when the text is one line, has exactly one http(s)
+  link, and has at most 200 other characters; trims trailing `.,)!`. Unit
+  tests first: TikTok/Instagram/YouTube share text, bare links (unchanged
+  path), two links, a blog link in text, multi-line recipe text ending in a
+  TikTok link, 201 characters of extra text, trailing punctuation.
+- `pipeline.py`: use `shared_link(source) or source` before the `is_url`
+  check, so the job, `source_url` and platform see only the link. Pipeline
+  test with the fake fetcher: share text goes down the social path and saves
+  the bare link.
+- `app.js` `sourceKind`: the same rule; label "TikTok video (link found in
+  the text)". JS tests mirror the Python cases.
+- CHANGELOG under `[Unreleased]`. Manual: TikTok "Copy link" → Paste on the
+  iPhone, and the Share Sheet Shortcut.

@@ -10,6 +10,9 @@ editing them is.
 Revised 2026-11-30 (approved in #51): on phones the review/edit form
 shows each ingredient as one readable line, opened to edit (6.1, 6.1.2);
 removing a row can be undone.
+Revised 2026-11-30 (approved in #54): a TikTok/Instagram/YouTube
+link inside short share text ("Check out this video! https://…") is fetched
+as that link (6.2.1, 6.2.2).
 
 ## 1. Intent
 
@@ -258,17 +261,41 @@ Both are browser-only conveniences; the server and extraction are unchanged.
   | A single link on instagram.com | Instagram post |
   | A single link on youtube.com / youtu.be | YouTube video |
   | Any other single http(s) link | Web page |
+  | Short share text around one TikTok/Instagram/YouTube link (6.2.2) | TikTok video (link found in the text), etc. |
   | Anything else | Recipe text |
 
-  If the box holds a link mixed with other words (e.g. TikTok's "Check out
-  this video! https://…"), the server treats it as recipe text, so the label
-  says **Recipe text**. That lets the user notice and trim it down to the
-  link. The label is announced politely to screen readers (`aria-live`).
+  Any other mix of words and links (a pasted recipe that cites its source,
+  say) is read as recipe text, so the label says **Recipe text**. The label
+  is announced politely to screen readers (`aria-live`).
   The server renders `platforms.py`'s platform-to-domain list into the Add
   page, and the label reads it from there, so adding a platform to
   `platforms.py` updates the label with no second list to keep in step.
   `platforms.py` uses only the standard library, so the pages can import it
   without loading yt-dlp (which the app loads only when the first job runs).
+
+#### 6.2.2 Links inside share text
+
+Apps' share buttons often wrap the link in words: TikTok's "Copy link" can
+give `Check out @chef's video! #birria https://vm.tiktok.com/ZMabc/`, and the
+iOS Shortcut (6.7) may pass that text through. Read as recipe text, it costs a
+Claude call and finds no recipe. So before deciding "link or text", the
+server looks for a **shared social link**, and fetches it as if only the link
+had been pasted when all of these hold:
+
+- the text contains exactly **one** http(s) link,
+- that link is on a **social platform** (TikTok, Instagram, YouTube; the
+  `platforms.py` list), and
+- the rest of the text is **short share text**: one line, at most 200
+  characters once the link is removed.
+
+Trailing punctuation stuck to the link (`.`, `,`, `)`, `!`) isn't part of it.
+The saved recipe's source is the link alone.
+
+Anything else stays recipe text, as today. In particular a pasted recipe
+(several lines) that ends with "Source: https://…" is still read as a recipe,
+and a blog link inside text isn't fetched, because blog pages are too varied
+to guess at. The rule lives in `platforms.py` (stdlib only) so the Add page's
+label (6.2.1) can apply the same one.
 
 ### 6.3 Data
 
