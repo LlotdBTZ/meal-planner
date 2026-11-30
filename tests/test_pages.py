@@ -232,6 +232,14 @@ def test_edit_form_prefilled(client, conn):
     assert 'value="Birria Tacos"' in body
     assert 'value="½"' in body
     assert "<option selected>Meat &amp; Seafood</option>" in body
+    # one-line rows on phones (design 6.1.2): each row's line reads like the recipe page
+    assert re.search(r'<button type="button" class="row-summary" data-row-summary', body)
+    assert '<span class="row-line" data-row-line>2 lb beef chuck</span>' in body
+    assert '<span class="row-line" data-row-line>½ onion, diced</span>' in body
+    assert '<span class="row-section" data-row-section>Meat &amp; Seafood</span>' in body
+    assert body.count("data-ing-row") == 3  # two rows and the template for new ones
+    assert '<span class="row-line empty" data-row-line>No ingredient name</span>' in body
+    assert re.search(r"<div[^>]*data-undo[^>]*hidden", body)
 
 
 def test_edit_saves_and_keeps_source(client, conn):
