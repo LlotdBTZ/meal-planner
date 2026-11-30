@@ -1,3 +1,4 @@
+import hashlib
 import html
 import json
 import re
@@ -11,6 +12,7 @@ from app.extraction.schema import RecipeDraft
 from app.main import create_app
 from app.recipes import Ingredient, Recipe
 from app.templating import (
+    STATIC_DIR,
     ingredient_amount,
     ingredient_line,
     qty_input,
@@ -499,6 +501,32 @@ def test_static_assets(client):
     assert client.get("/static/style.css").status_code == 200
 
 
+def asset_url(name):
+    """The versioned URL pages should use: the file's content hash in ?v=."""
+    digest = hashlib.sha256((STATIC_DIR / name).read_bytes()).hexdigest()[:12]
+    return f"/static/{name}?v={digest}"
+
+
+def test_pages_link_versioned_assets(client):
+    # Bug: Safari kept a v0.1.0 style.css for days because the URL never changed and
+    # nothing said to revalidate. Each release's files get new URLs now.
+    for path in ["/", "/week", "/add", "/login"]:
+        body = client.get(path).text
+        assert f'<link rel="stylesheet" href="{asset_url("style.css")}">' in body, path
+        assert f'<script src="{asset_url("app.js")}" defer></script>' in body, path
+        assert '/static/style.css"' not in body and '/static/app.js"' not in body, path
+
+
+def test_static_files_are_revalidated(client):
+    # no-cache: the browser may keep a copy but must check with the Pi before using it
+    resp = client.get(asset_url("style.css"))
+    assert resp.status_code == 200
+    assert resp.headers["cache-control"] == "no-cache"
+    again = client.get("/static/style.css", headers={"If-None-Match": resp.headers["etag"]})
+    assert again.status_code == 304
+    assert again.headers["cache-control"] == "no-cache"
+
+
 # --- home-screen app ----------------------------------------------------------------
 
 
@@ -522,8 +550,9 @@ def test_manifest_and_icons_are_public(settings):
 def test_pages_link_manifest_and_apple_tags(client):
     for path in ["/", "/week", "/add", "/login"]:
         body = client.get(path).text
-        assert '<link rel="manifest" href="/static/manifest.json">' in body, path
-        assert 'rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png"' in body, path
+        assert f'<link rel="manifest" href="{asset_url("manifest.json")}">' in body, path
+        touch = asset_url("icons/apple-touch-icon.png")
+        assert f'rel="apple-touch-icon" href="{touch}"' in body, path
         assert '<meta name="apple-mobile-web-app-capable" content="yes">' in body, path
         assert '<meta name="apple-mobile-web-app-title" content="Meals">' in body, path
 

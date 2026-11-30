@@ -5,6 +5,13 @@ All notable changes to this project are noted here. Versions follow
 
 ## [Unreleased]
 
+### Fixed
+
+- Pages could look like the very first release (navy colours, a full-width tab bar, huge
+  photos on This week) because Safari kept an old copy of the stylesheet. The stylesheet,
+  script and icons now get a new address whenever they change, and the browser checks with
+  the Pi before reusing a saved copy.
+
 ## [0.10.0] - 2026-11-30
 
 ### Added

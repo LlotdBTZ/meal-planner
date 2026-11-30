@@ -5,9 +5,10 @@ from __future__ import annotations
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from importlib import metadata
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from fastapi import FastAPI, Request
+from fastapi.responses import Response
 from fastapi.staticfiles import StaticFiles
 
 from app import db, jobs
@@ -20,6 +21,17 @@ from app.templating import STATIC_DIR
 if TYPE_CHECKING:  # the real pipeline imports yt-dlp; load it only when a job runs
     from app.extraction.pipeline import Pipeline
     from app.extraction.schema import RecipeDraft
+
+
+class RevalidatedStaticFiles(StaticFiles):
+    """Static files a browser must check with the server (ETag, then a cheap 304)
+    before reusing. Without this Safari guessed its own expiry and kept an old
+    release's style.css for days."""
+
+    def file_response(self, *args: Any, **kwargs: Any) -> Response:
+        response = super().file_response(*args, **kwargs)
+        response.headers["Cache-Control"] = "no-cache"
+        return response
 
 
 def _installed_version() -> str:
@@ -86,7 +98,7 @@ def create_app(settings: Settings | None = None, runner: jobs.Runner | None = No
         # LAN/tailnet confirm which release is running.
         return {"status": "ok", "version": version}
 
-    app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+    app.mount("/static", RevalidatedStaticFiles(directory=STATIC_DIR), name="static")
     app.include_router(auth_router)
     app.include_router(api.router)
     app.include_router(pages.router)

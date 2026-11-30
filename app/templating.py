@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+from functools import cache
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -14,6 +16,16 @@ TEMPLATES_DIR = Path(__file__).parent / "templates"
 STATIC_DIR = Path(__file__).parent / "static"
 
 templates = Jinja2Templates(directory=TEMPLATES_DIR)
+
+
+@cache
+def static_url(name: str) -> str:
+    """'/static/style.css?v=3f9a…': the file's content hash makes a new URL whenever
+    the file changes, so a browser never reuses an old release's copy. Files don't
+    change while the app runs (a deploy restarts it), so the hash is computed once."""
+    digest = hashlib.sha256((STATIC_DIR / name).read_bytes()).hexdigest()[:12]
+    return f"/static/{name}?v={digest}"
+
 
 _EXACT_FRACTIONS = (0.0, 0.125, 0.25, 1 / 3, 0.5, 2 / 3, 0.75)
 
@@ -72,3 +84,4 @@ templates.env.filters["ingredient_amount"] = ingredient_amount
 templates.env.filters["source_label"] = source_label
 templates.env.filters["scaled_quantity"] = scaled_quantity
 templates.env.globals["SECTIONS"] = SECTIONS
+templates.env.globals["static_url"] = static_url
