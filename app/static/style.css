@@ -189,7 +189,7 @@ button:disabled:active { transform: none; }
 .tabs a {
   display: grid; justify-items: center; align-content: center; gap: 1px;
   border-radius: 999px;
-  font-size: 0.72rem; font-weight: 600;
+  font-size: 0.8rem; font-weight: 600;
   color: var(--ink); text-decoration: none;
   position: relative;
 }
