@@ -308,35 +308,96 @@ function initCookTools() {
     }
   });
 
-  // Screen Wake Lock only exists on https:// (a "secure context").
+  initCookMode(tools);
+}
+
+// Cook Mode (design 6.1.1): bigger ingredients and steps, tap to cross them off
+// (display only, like scaling), steps opened, and the screen kept awake where the
+// browser allows it (Screen Wake Lock needs https://).
+function initCookMode(tools) {
   const toggle = tools.querySelector("[data-cook-mode]");
-  if (!("wakeLock" in navigator)) {
-    tools.querySelector("[data-cook-mode-unavailable]").hidden = false;
-    return;
-  }
-  toggle.hidden = false;
+  const hint = tools.querySelector("[data-cook-mode-hint]");
+  const area = document.querySelector("[data-cook-area]");
+  const steps = area.querySelector("[data-steps]");
+  const canWake = "wakeLock" in navigator;
+  hint.hidden = canWake; // its text explains that http:// can't keep the screen awake
   let lock = null;
+  let crosses = []; // the cross-off buttons while Cook Mode is on
   const on = () => toggle.getAttribute("aria-checked") === "true";
 
   async function acquire() {
+    if (!canWake) return;
     try {
       lock = await navigator.wakeLock.request("screen");
-      // iOS drops the lock when the page is hidden; reflect that if we can't get it back.
+      // iOS drops the lock when the page is hidden; it's taken again on return.
       lock.addEventListener("release", () => { lock = null; });
     } catch {
       lock = null;
-      toggle.setAttribute("aria-checked", "false");
+      hint.textContent = "Couldn't keep your screen awake, so it may still lock.";
+      hint.hidden = false;
     }
   }
 
+  // Each ingredient row and step gets a real button around its contents, so it
+  // works by keyboard and screen reader; the amounts move with it and still scale.
+  function addCrossButtons() {
+    for (const list of area.querySelectorAll("[data-cross-list]")) {
+      for (const item of list.querySelectorAll("li")) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.classList.add("cross");
+        button.setAttribute("data-cross", list.dataset.crossList);
+        button.setAttribute("aria-pressed", "false");
+        button.append(...item.childNodes);
+        item.append(button);
+        crosses.push(button);
+      }
+    }
+  }
+
+  function removeCrossButtons() {
+    for (const button of crosses) {
+      button.parentElement.append(...button.childNodes);
+      button.remove();
+    }
+    crosses = [];
+  }
+
+  // The first step not crossed off is where the cook is.
+  function markCurrentStep() {
+    let found = false;
+    for (const button of crosses) {
+      if (button.getAttribute("data-cross") !== "steps") continue;
+      if (!found && button.getAttribute("aria-pressed") === "false") {
+        button.setAttribute("aria-current", "step");
+        found = true;
+      } else {
+        button.removeAttribute("aria-current");
+      }
+    }
+  }
+
+  area.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-cross]");
+    if (!button) return;
+    button.setAttribute("aria-pressed", String(button.getAttribute("aria-pressed") !== "true"));
+    markCurrentStep();
+  });
+
   toggle.addEventListener("click", async () => {
-    if (on()) {
-      toggle.setAttribute("aria-checked", "false");
+    const turningOn = !on();
+    toggle.setAttribute("aria-checked", String(turningOn));
+    area.classList.toggle("cooking", turningOn);
+    if (turningOn) {
+      if (steps) steps.open = true;
+      addCrossButtons();
+      markCurrentStep();
+      await acquire();
+    } else {
+      removeCrossButtons(); // and with them the cross-offs: the next cook starts fresh
+      hint.hidden = canWake;
       await lock?.release();
       lock = null;
-    } else {
-      toggle.setAttribute("aria-checked", "true");
-      await acquire();
     }
   });
 

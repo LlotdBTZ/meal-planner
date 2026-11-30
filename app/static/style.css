@@ -402,6 +402,21 @@ legend {
 .steps li::marker { color: var(--accent); font-weight: 700; }
 .notes { margin: 0; white-space: pre-line; }
 
+/* Cook Mode (design 6.1.1): ingredients and steps at ~1.25x, each one a button that
+   looks like plain text; tap to cross it off. The first step left is the current one. */
+.cooking .ing-table, .cooking .steps ol { font-size: 1.25em; }
+.cooking .ing-name small { font-size: 0.8em; }
+.cross {
+  display: block; width: 100%; min-height: var(--tap);
+  padding: 0; border: 0; border-radius: 0; background: none;
+  color: inherit; font: inherit; text-align: left;
+}
+.cross:active { transform: none; }
+.ing-table .cross { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; }
+.steps .cross { padding: 0.2rem 0 0.2rem 0.75rem; } /* room for the current-step bar */
+.cross[aria-pressed="true"] { color: var(--muted); text-decoration: line-through; }
+.cross[aria-current="step"] { font-weight: 700; box-shadow: inset 4px 0 0 var(--accent); }
+
 /* primary action pinned just above the tab bar */
 .action-bar {
   position: sticky; z-index: 5;

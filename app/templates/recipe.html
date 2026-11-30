@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}{{ recipe.name }} · Meal Planner{% endblock %}
 {% block content %}
-<article class="recipe{% if in_week %} in-week{% endif %}{% if recipe.thumbnail_path %} has-photo{% endif %}">
+<article class="recipe{% if in_week %} in-week{% endif %}{% if recipe.thumbnail_path %} has-photo{% endif %}" data-cook-area>
   {% if recipe.thumbnail_path %}
   <img class="recipe-photo" src="/thumbs/{{ recipe.thumbnail_path }}" alt="">
   {% endif %}
@@ -30,17 +30,17 @@
   <div class="cook-tools" data-cook-tools hidden>
     <div class="cook-mode">
       <span id="cook-mode-label">Cook Mode</span>
-      <button type="button" role="switch" aria-checked="false" aria-labelledby="cook-mode-label" class="switch" data-cook-mode hidden></button>
-      <span class="hint" data-cook-mode-unavailable hidden>Needs the https:// address</span>
+      <button type="button" role="switch" aria-checked="false" aria-labelledby="cook-mode-label" aria-describedby="cook-mode-hint" class="switch" data-cook-mode></button>
     </div>
     <div class="scale" role="group" aria-label="Scale recipe" data-scale>
       <button type="button" aria-pressed="false" data-factor="half">½×</button>
       <button type="button" aria-pressed="true" data-factor="single">1×</button>
       <button type="button" aria-pressed="false" data-factor="double">2×</button>
     </div>
-    <p class="hint">Tap ½× or 2× to scale amounts and servings. Cook Mode stops your screen from locking while it's on.</p>
+    <p class="hint">Tap ½× or 2× to scale amounts and servings. Cook Mode makes the recipe bigger, lets you tap things off as you go, and keeps your screen awake.</p>
+    <p class="hint" id="cook-mode-hint" data-cook-mode-hint aria-live="polite" hidden>Your screen may still lock: keeping it awake needs the app's https:// address.</p>
   </div>
-  <ul class="ing-table">
+  <ul class="ing-table" data-cross-list="ingredients">
     {% for ing in recipe.ingredients %}
     <li>
       <span class="ing-name">{{ ing.item }}{% if ing.note %}<small>{{ ing.note }}</small>{% endif %}</span>
@@ -50,9 +50,9 @@
   </ul>
 
   {% if recipe.steps %}
-  <details class="steps">
+  <details class="steps" data-steps>
     <summary>Steps</summary>
-    <ol>{% for s in recipe.steps %}<li>{{ s }}</li>{% endfor %}</ol>
+    <ol data-cross-list="steps">{% for s in recipe.steps %}<li>{{ s }}</li>{% endfor %}</ol>
   </details>
   {% endif %}
 

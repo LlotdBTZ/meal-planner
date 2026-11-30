@@ -5,6 +5,18 @@ All notable changes to this project are noted here. Versions follow
 
 ## [Unreleased]
 
+### Added
+
+- Recipe: Cook Mode now makes the ingredients and steps bigger, opens the steps, and lets you
+  tap an ingredient or step to cross it off as you go, with the next step highlighted.
+  Cross-offs aren't saved and clear when Cook Mode is turned off.
+
+### Changed
+
+- Recipe: Cook Mode also works on the plain `http://` address; only keeping the screen awake
+  needs `https://`, and a note says so. If the screen can't be kept awake, Cook Mode stays on
+  and says so instead of switching itself off.
+
 ### Fixed
 
 - This week: ticks show straight away. If one can't be saved (flaky Wi-Fi, server error) it's
