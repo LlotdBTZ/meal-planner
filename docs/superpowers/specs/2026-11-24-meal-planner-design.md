@@ -471,7 +471,10 @@ adapts to the screen: phones get a bottom tab bar and one column; laptops and
 tablets (≥768px wide and ≥512px tall) move the tab bar to the top and show the
 recipe photo beside its ingredients and the week's meals beside the grocery list;
 desktops (≥1280px wide, same height) get a wider recipe grid. A phone on its side
-is wide but short, so it keeps the phone layout.
+is wide but short, so it keeps the phone layout. Moving between pages cross-fades,
+and a recipe's photo glides between its card (or This week thumbnail) and the
+recipe page (CSS cross-document view transitions; Safari 18.2+, others just
+navigate). It's off when the phone's Reduce Motion setting is on.
 
 ## 7. Left to the builder
 

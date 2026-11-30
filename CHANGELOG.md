@@ -5,6 +5,11 @@ All notable changes to this project are noted here. Versions follow
 
 ## [Unreleased]
 
+### Added
+
+- Moving between pages cross-fades, and a recipe's photo glides from its card into the recipe
+  page (iOS 18.2 or later). It's off when Reduce Motion is on.
+
 ## [0.15.1] - 2026-11-30
 
 ### Changed
