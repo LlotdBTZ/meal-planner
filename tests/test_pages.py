@@ -210,6 +210,12 @@ def test_recipe_view(client, conn):
     assert 'data-half="¼" data-double="1">½<' in body
     assert 'data-half="serves 2" data-double="serves 8">serves 4<' in body
     assert "data-scale" in body and "data-cook-mode" in body
+    # Cook Mode (design 6.1.1): hooks for JS, and the switch isn't hidden on http://
+    assert "data-cook-area" in body
+    assert 'data-cross-list="ingredients"' in body
+    assert 'data-cross-list="steps"' in body and "data-steps" in body
+    assert re.search(r"<button[^>]*data-cook-mode(?![^>]*hidden)[^>]*>", body)
+    assert "keeping it awake needs the app's https:// address" in body
     assert 'href="https://www.tiktok.com/@c/video/1"' in body
     assert "Braise the beef" in body
     assert "Add to this week" in body

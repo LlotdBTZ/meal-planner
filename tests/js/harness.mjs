@@ -9,8 +9,10 @@ const APP_JS = readFileSync(new URL("../../app/static/app.js", import.meta.url),
 
 /** A stand-in for a DOM element: just the parts app.js uses. */
 export class FakeElement {
-  constructor({ selectors = [], attrs = {}, value = "", text = "", hidden = false, children = {} } = {}) {
-    this.selectors = selectors; // what matches() / closest() answer true for
+  constructor({
+    selectors = [], attrs = {}, value = "", text = "", hidden = false, children = {}, all = {}, nodes = [],
+  } = {}) {
+    this.selectors = selectors; // extra selectors matches() answers true for ([attr] and .class work anyway)
     this.attrs = { ...attrs };
     this.value = value;
     this.textContent = text;
@@ -20,10 +22,12 @@ export class FakeElement {
     this.children = children; // selector -> FakeElement, for querySelector
     this.parent = null;
     for (const child of Object.values(children)) child.parent = this;
+    this.all = all; // selector -> [FakeElement], for querySelectorAll
     this.listeners = {};
     this.focused = false;
     this.selected = false;
     this.style = {};
+    this.open = false; // <details>
     const classes = new Set((attrs.class || "").split(/\s+/).filter(Boolean));
     this.classList = {
       add: (c) => classes.add(c),
@@ -33,22 +37,43 @@ export class FakeElement {
       replace: (a, b) => classes.delete(a) && (classes.add(b), true),
       toString: () => [...classes].join(" "),
     };
+    this.childNodes = []; // a real child list: append() moves nodes, remove() detaches
+    this.append(...nodes);
   }
   getAttribute(name) { return name in this.attrs ? this.attrs[name] : null; }
   setAttribute(name, value) { this.attrs[name] = String(value); }
   removeAttribute(name) { delete this.attrs[name]; }
   hasAttribute(name) { return name in this.attrs; }
-  matches(selector) { return this.selectors.includes(selector); }
+  matches(selector) {
+    if (this.selectors.includes(selector)) return true;
+    const attr = /^\[([\w-]+)\]$/.exec(selector);
+    if (attr) return this.hasAttribute(attr[1]);
+    return selector.startsWith(".") && this.classList.contains(selector.slice(1));
+  }
   closest(selector) { return this.matches(selector) ? this : (this.parent?.closest(selector) ?? null); }
   querySelector(selector) { return this.children[selector] ?? null; }
-  querySelectorAll(selector) { return this.children[selector] ? [this.children[selector]] : []; }
+  querySelectorAll(selector) {
+    return this.all[selector] ?? (this.children[selector] ? [this.children[selector]] : []);
+  }
+  get parentElement() { return this.parent; }
   addEventListener(type, fn) { (this.listeners[type] ||= []).push(fn); }
   focus() { this.focused = true; }
   select() { this.selected = true; }
   setSelectionRange() { this.selected = true; }
-  remove() { this.removed = true; }
+  remove() {
+    this.removed = true;
+    if (this.parent) this.parent.childNodes = this.parent.childNodes.filter((n) => n !== this);
+    this.parent = null;
+  }
   submit() { this.submitted = true; }
-  append() {}
+  append(...nodes) {
+    for (const node of nodes) {
+      if (typeof node !== "object") continue; // plain text such as the badge's " " spacer
+      if (node.parent) node.parent.childNodes = node.parent.childNodes.filter((n) => n !== node);
+      node.parent = this;
+      this.childNodes.push(node);
+    }
+  }
   /** Run this element's own listeners for `type`; returns their promises. */
   dispatch(type, event = {}) {
     const ev = { target: this, preventDefault() { this.defaultPrevented = true; }, ...event };
