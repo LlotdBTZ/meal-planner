@@ -309,6 +309,9 @@ def test_add_page_paste_button_and_link_label(client):
     body = client.get("/add").text
     # JS reveals Paste only where the clipboard can be read (HTTPS)
     assert re.search(r"<button[^>]*data-paste[^>]*hidden", body)
+    # app.js finds Get recipe by type=submit (Paste comes first in the form)
+    assert '<button type="submit" class="primary">Get recipe</button>' in body
+    assert body.count('type="submit"') == 1
     assert re.search(r'data-source-kind[^>]*aria-live="polite"', body)
     kinds = re.search(r"data-link-kinds='([^']*)'", body)
     assert kinds

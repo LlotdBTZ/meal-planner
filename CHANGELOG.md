@@ -11,6 +11,12 @@ All notable changes to this project are noted here. Versions follow
   straight to Notes or Reminders (needs the app's `https://` address). Copy list is still
   beside it, and is the only button on plain `http://`.
 
+### Fixed
+
+- Add page: while a recipe is being fetched, **Get recipe** is disabled again (since v0.8.0
+  the Paste button was disabled instead, so a second tap could start a second fetch), and
+  after a failure it's Get recipe, not Paste, that changes to "Try again".
+
 ## [0.8.0] - 2026-11-29
 
 ### Added

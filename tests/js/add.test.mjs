@@ -12,7 +12,7 @@ const KINDS = [
 ];
 
 /** The Add page's form, laid out like add.html: Paste is the form's first button. */
-function addPage({ navigator = {}, source = "" } = {}) {
+function addPage({ navigator = {}, source = "", fetch } = {}) {
   const box = new FakeElement({ value: source });
   const label = new FakeElement();
   label.dataset.linkKinds = JSON.stringify(KINDS);
@@ -34,7 +34,7 @@ function addPage({ navigator = {}, source = "" } = {}) {
     "[data-stage]": new FakeElement(),
     "[data-error]": new FakeElement({ hidden: true }),
   };
-  const page = loadApp({ elements, navigator });
+  const page = loadApp({ elements, navigator, fetch });
   return { ...page, form, box, label, paste, submit };
 }
 
@@ -103,4 +103,31 @@ test("Paste leaves the box alone when the clipboard is empty or refused", async 
     assert.equal(box.value, "2 cups rice");
     assert.equal(label.textContent, "Recipe text");
   }
+});
+
+
+// Regression (v0.8.0): initAdd took the form's first <button>, which became Paste
+// once Paste was added before Get recipe, so Paste got disabled and relabelled.
+function jobApi(ok, body) {
+  return async () => ({ ok, status: ok ? 200 : 400, json: async () => body });
+}
+const clipboard = { readText: async () => "" };
+
+test("while a recipe is being fetched, Get recipe is disabled, not Paste", async () => {
+  const page = addPage({ navigator: { clipboard }, source: "https://youtu.be/abc", fetch: jobApi(true, { id: 7 }) });
+  await page.form.dispatch("submit");
+  await page.flush();
+  assert.equal(page.submit.disabled, true);
+  assert.equal(page.paste.disabled, false);
+});
+
+test("after a failure, Get recipe says Try again and Paste is untouched", async () => {
+  const page = addPage({ navigator: { clipboard }, source: "https://youtu.be/abc", fetch: jobApi(false, { detail: "That link didn't work." }) });
+  await page.form.dispatch("submit");
+  await page.flush();
+  assert.equal(page.submit.disabled, false);
+  assert.equal(page.submit.textContent, "Try again");
+  assert.equal(page.paste.textContent, "");
+  assert.equal(page.paste.disabled, false);
+  assert.equal(page.document.querySelector("[data-error]").textContent, "That link didn't work.");
 });
