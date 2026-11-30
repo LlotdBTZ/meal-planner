@@ -155,7 +155,7 @@ function initAdd() {
   const progress = document.querySelector("[data-progress]");
   const stage = document.querySelector("[data-stage]");
   const error = document.querySelector("[data-error]");
-  const button = form.querySelector("button");
+  const button = form.querySelector("button[type=submit]"); // not Paste, which comes first
 
   function fail(message) {
     progress.hidden = true;
