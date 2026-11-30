@@ -5,6 +5,13 @@ All notable changes to this project are noted here. Versions follow
 
 ## [Unreleased]
 
+## [0.17.4] - 2026-11-30
+
+### Fixed
+
+- Photos downloaded for recipes you imported but never saved are now deleted after 7 days
+  (when the app restarts, such as at each update), instead of staying on the Pi forever.
+
 ## [0.17.3] - 2026-11-30
 
 ### Fixed
