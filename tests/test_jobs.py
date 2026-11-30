@@ -1,11 +1,13 @@
+import json
+import os
 import threading
 import time
 
 import pytest
 
-from app import db, jobs
+from app import db, jobs, recipes
 from app.extraction.schema import ExtractionError, RecipeDraft
-from app.recipes import Ingredient
+from app.recipes import Ingredient, Recipe
 
 FOUND = RecipeDraft(found_recipe=True, name="Soup", ingredients=[Ingredient(item="stock")])
 
@@ -184,3 +186,68 @@ def test_stop_closes_the_worker_connection(tmp_path):
     worker.stop()
     conn.close()
     assert worker._conn is None
+
+
+# --- photos from imports that were never saved ---------------------------------------
+
+DAY = 24 * 60 * 60
+
+
+def _photo(folder, name, age_days):
+    folder.mkdir(exist_ok=True)
+    path = folder / name
+    path.write_bytes(b"jpg")
+    when = time.time() - age_days * DAY
+    os.utime(path, (when, when))
+    return path
+
+
+def test_unused_photos_are_deleted_once_old(conn, tmp_path):
+    # Bug: a photo downloaded for an import that was never saved stayed on the Pi's SD
+    # card forever; old jobs were deleted, but not their photos (up to 5MB each).
+    thumbs = tmp_path / "thumbnails"
+    in_recipe = _photo(thumbs, "a" * 32 + ".jpg", 30)
+    in_job = _photo(thumbs, "b" * 32 + ".png", 30)
+    unused_old = _photo(thumbs, "c" * 32 + ".webp", 8)
+    unused_new = _photo(thumbs, "d" * 32 + ".jpg", 1)  # a running job may have just saved it
+    not_ours = _photo(thumbs, "notes.txt", 30)
+    recipes.create_recipe(conn, Recipe(name="Soup", thumbnail_path=in_recipe.name, ingredients=[]))
+    draft = RecipeDraft(found_recipe=True, name="Stew", thumbnail_path=in_job.name)
+    jid = jobs.create_job(conn, "x")
+    conn.execute(
+        "UPDATE extraction_jobs SET status='done', result_json=? WHERE id=?",
+        (json.dumps(draft.to_dict()), jid),
+    )
+
+    removed = jobs.prune_unused_thumbnails(conn, thumbs, days=7)
+
+    assert removed == [unused_old.name]
+    assert not unused_old.exists()
+    assert all(p.exists() for p in (in_recipe, in_job, unused_new, not_ours))
+
+
+def test_unused_photo_cleanup_without_a_photo_folder(conn, tmp_path):
+    assert jobs.prune_unused_thumbnails(conn, tmp_path / "missing") == []
+
+
+def test_app_start_prunes_old_jobs_then_their_photos(tmp_path):
+    from app.config import get_settings
+    from app.main import create_app
+
+    settings = get_settings(
+        {"DATA_DIR": str(tmp_path), "APP_PASSWORD": "pw", "SESSION_SECRET": "s"}
+    )
+    c = db.connect(settings.db_path)
+    db.migrate(c)
+    photo = _photo(settings.thumbnails_dir, "e" * 32 + ".jpg", 30)
+    draft = RecipeDraft(found_recipe=True, name="Stew", thumbnail_path=photo.name)
+    jid = jobs.create_job(c, "x")
+    c.execute(
+        "UPDATE extraction_jobs SET status='done', result_json=?, "
+        "created_at='2000-01-01T00:00:00+00:00' WHERE id=?",
+        (json.dumps(draft.to_dict()), jid),
+    )
+    c.close()
+    app = create_app(settings, runner=ok_runner)
+    app.state.jobs.stop()
+    assert not photo.exists(), "the job is pruned first, so its photo is no longer in use"

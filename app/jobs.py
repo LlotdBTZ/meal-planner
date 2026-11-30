@@ -12,12 +12,14 @@ import logging
 import queue
 import sqlite3
 import threading
+import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from app import db
+from app.editor import safe_thumbnail
 from app.extraction.schema import ExtractionError, RecipeDraft
 
 log = logging.getLogger(__name__)
@@ -113,6 +115,47 @@ def recover_interrupted(conn: sqlite3.Connection) -> None:
 def prune_old_jobs(conn: sqlite3.Connection, days: int = 7) -> None:
     cutoff = (datetime.now(UTC) - timedelta(days=days)).isoformat()
     conn.execute("DELETE FROM extraction_jobs WHERE created_at < ?", (cutoff,))
+
+
+def _photos_in_use(conn: sqlite3.Connection) -> set[str]:
+    """Photo files a recipe shows, or a remaining job's review would show."""
+    used = {r[0] for r in conn.execute("SELECT thumbnail_path FROM recipes") if r[0]}
+    for (result_json,) in conn.execute(
+        "SELECT result_json FROM extraction_jobs WHERE result_json IS NOT NULL"
+    ):
+        try:
+            name = json.loads(result_json).get("thumbnail_path")
+        except (ValueError, AttributeError):
+            continue
+        if isinstance(name, str):
+            used.add(name)
+    return used
+
+
+def prune_unused_thumbnails(
+    conn: sqlite3.Connection, thumbnails_dir: Path, days: int = 7
+) -> list[str]:
+    """Delete photos no recipe or job uses, once they're `days` old; return their names.
+
+    Every import downloads its photo, but only saved recipes keep using it. Run after
+    prune_old_jobs, so photos of the jobs it removed are no longer in use. The age
+    limit leaves alone a photo that a job running right now has just saved. Only files
+    named the way the app names photos are ever touched.
+    """
+    if not thumbnails_dir.is_dir():
+        return []
+    used = _photos_in_use(conn)
+    cutoff = time.time() - days * 24 * 60 * 60
+    removed = []
+    for path in sorted(thumbnails_dir.iterdir()):
+        if path.name in used or safe_thumbnail(path.name) is None or not path.is_file():
+            continue
+        if path.stat().st_mtime < cutoff:
+            path.unlink(missing_ok=True)
+            removed.append(path.name)
+    if removed:
+        log.info("Deleted %d photo(s) from imports that were never saved", len(removed))
+    return removed
 
 
 class JobWorker:

@@ -180,7 +180,8 @@ sudo systemctl start meal-planner
 ```
 
 Recipe thumbnails live in `/var/lib/meal-planner/thumbnails` and aren't in the database
-backups. If they're lost, recipes still work but show no picture.
+backups. If they're lost, recipes still work but show no picture. Photos downloaded for imports
+you never saved are deleted when the app starts (at each deploy), once they're 7 days old.
 
 ## Development
 
