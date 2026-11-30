@@ -156,7 +156,13 @@ without grocery-store integration.
   ticked lines are left out of the copy. **Share list** opens the iOS share
   sheet with the remaining lines (to send straight to Notes or Reminders);
   **Copy list** puts them on the clipboard instead (see 6.6). **Clear week**
-  empties the selection.
+  empties the selection and the ticks, with no confirm dialog. Removing a meal
+  or clearing the week happens at once, and the top of the page then says
+  "Removed Tacos." or "Cleared the week." with an **Undo** button for 10
+  minutes, which puts the meals back in their old order (and the ticks, after
+  a clear). The token behind Undo is signed and short-lived, so it works
+  without JavaScript and needs no new data. Removing from Recipes has no Undo:
+  tapping the + again is the undo there.
 
 #### 6.1.1 Cook Mode (recipe page)
 

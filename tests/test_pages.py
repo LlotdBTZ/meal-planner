@@ -499,9 +499,87 @@ def test_clear_week(client, conn):
     recipes.add_to_week(conn, rid)
     recipes.set_checked(conn, "onion", True)
     resp = client.post("/week/clear?next=/week")
-    assert resp.headers["location"] == "/week"
+    assert resp.headers["location"].startswith("/week?undo=")  # back to This week, with Undo
     assert recipes.week_recipe_ids(conn) == [] and recipes.checked_items(conn) == set()
     assert recipes.get_recipe(conn, rid) is not None
+
+
+# --- Undo for removing a meal and clearing the week (design 6.1) ----------------------
+
+
+def _undo_token(body):
+    match = re.search(r'<input type="hidden" name="token" value="([^"]+)">', body)
+    assert match, "no Undo form on the page"
+    return match.group(1)
+
+
+def test_removing_a_meal_can_be_undone_in_place(client, conn):
+    tacos, soup = make_recipe(conn, "Tacos"), make_recipe(conn, "Soup")
+    recipes.add_to_week(conn, tacos)
+    recipes.add_to_week(conn, soup)
+    resp = client.post(f"/week/remove/{tacos}?next=/week")
+    assert resp.status_code == 303
+    assert resp.headers["location"].startswith("/week?undo=")
+    assert recipes.week_recipe_ids(conn) == [soup]
+    body = client.get(resp.headers["location"]).text
+    assert "Removed Tacos." in body
+    assert '<form method="post" action="/week/undo">' in body
+    resp = client.post("/week/undo", data={"token": _undo_token(body)})
+    assert resp.status_code == 303 and resp.headers["location"] == "/week"
+    assert recipes.week_recipe_ids(conn) == [tacos, soup], "back in its old place"
+
+
+def test_clearing_the_week_can_be_undone(client, conn):
+    tacos, soup = make_recipe(conn, "Tacos"), make_recipe(conn, "Soup")
+    recipes.add_to_week(conn, tacos)
+    recipes.add_to_week(conn, soup)
+    recipes.set_checked(conn, "onion", True)
+    body = client.get("/week").text
+    assert "data-confirm" not in body.split('class="clear-week"')[0].rsplit("<form", 1)[1]
+    resp = client.post("/week/clear?next=/week")
+    assert resp.headers["location"].startswith("/week?undo=")
+    assert recipes.week_recipe_ids(conn) == [] and recipes.checked_items(conn) == set()
+    body = client.get(resp.headers["location"]).text
+    assert "Cleared the week." in body
+    assert "No meals picked yet" in body  # the empty week shows, with Undo above it
+    client.post("/week/undo", data={"token": _undo_token(body)})
+    assert recipes.week_recipe_ids(conn) == [tacos, soup]
+    assert recipes.checked_items(conn) == {"onion"}
+
+
+def test_undo_skips_a_recipe_deleted_since(client, conn):
+    tacos = make_recipe(conn, "Tacos")
+    recipes.add_to_week(conn, tacos)
+    resp = client.post(f"/week/remove/{tacos}?next=/week")
+    token = _undo_token(client.get(resp.headers["location"]).text)
+    recipes.delete_recipe(conn, tacos)
+    assert client.post("/week/undo", data={"token": token}).status_code == 303
+    assert recipes.week_recipe_ids(conn) == []
+
+
+def test_a_bad_or_old_undo_says_so(client, conn, monkeypatch):
+    tacos = make_recipe(conn, "Tacos")
+    recipes.add_to_week(conn, tacos)
+    resp = client.post(f"/week/remove/{tacos}?next=/week")
+    token = _undo_token(client.get(resp.headers["location"]).text)
+    for bad in ["not-a-token", token + "x"]:
+        resp = client.post("/week/undo", data={"token": bad})
+        assert resp.headers["location"] == "/week?undo_failed=1"
+    monkeypatch.setattr("app.routes.pages.UNDO_MAX_AGE", -1)  # every token is too old
+    resp = client.post("/week/undo", data={"token": token})
+    assert resp.headers["location"] == "/week?undo_failed=1"
+    assert recipes.week_recipe_ids(conn) == []
+    assert "Too late to undo that." in client.get("/week?undo_failed=1").text
+    # a bad token in the address just shows the page
+    assert client.get("/week?undo=junk").status_code == 200
+
+
+def test_removing_from_the_home_page_has_no_undo(client, conn):
+    tacos = make_recipe(conn, "Tacos")
+    recipes.add_to_week(conn, tacos)
+    # the + on a card toggles; tapping it again is the undo
+    resp = client.post(f"/week/remove/{tacos}?next=/")
+    assert resp.headers["location"] == "/"
 
 
 def test_static_assets(client):

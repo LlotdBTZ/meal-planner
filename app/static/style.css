@@ -517,6 +517,10 @@ legend {
   background: var(--surface-2); border-radius: var(--radius-m);
 }
 .clear-week { margin-top: 1.5rem; }
+/* "Removed Tacos. [Undo]" at the top of This week after removing a meal or clearing it */
+.week-undo { display: flex; align-items: center; justify-content: space-between; gap: 1rem; font-weight: 600; }
+.week-undo form { margin: 0; }
+.week-undo button { padding: 0 1.2rem; }
 /* Share list + Copy list side by side, same height whichever one leads */
 .bar-buttons { display: flex; gap: 0.75rem; }
 .bar-buttons button { flex: 1; min-height: 54px; font-size: 1.1rem; }

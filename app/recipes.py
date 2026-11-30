@@ -239,6 +239,36 @@ def week_recipes(conn: sqlite3.Connection) -> list[Recipe]:
     return [r for rid in week_recipe_ids(conn) if (r := get_recipe(conn, rid))]
 
 
+def week_snapshot(
+    conn: sqlite3.Connection, recipe_ids: list[int] | None = None, with_checks: bool = False
+) -> dict[str, list]:
+    """What Undo needs to put the week back: the chosen meals (all, or just
+    `recipe_ids`) with when they were added, so they keep their place, and the ticks."""
+    rows = conn.execute("SELECT recipe_id, added_at FROM week_selection ORDER BY added_at")
+    meals = [
+        [r["recipe_id"], r["added_at"]]
+        for r in rows
+        if recipe_ids is None or r["recipe_id"] in recipe_ids
+    ]
+    return {"meals": meals, "checked": sorted(checked_items(conn)) if with_checks else []}
+
+
+def restore_week(
+    conn: sqlite3.Connection, meals: list[tuple[int, str]], checked: list[str]
+) -> None:
+    """Undo: put meals back at their old place and re-tick items. Recipes deleted since
+    are skipped."""
+    with transaction(conn):
+        for recipe_id, added_at in meals:
+            conn.execute(
+                "INSERT OR IGNORE INTO week_selection (recipe_id, added_at)"
+                " SELECT id, ? FROM recipes WHERE id = ?",
+                (added_at, recipe_id),
+            )
+        for key in checked:
+            set_checked(conn, key, True)
+
+
 def clear_week(conn: sqlite3.Connection) -> None:
     with transaction(conn):
         conn.execute("DELETE FROM week_selection")

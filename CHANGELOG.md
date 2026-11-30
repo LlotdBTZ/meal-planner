@@ -5,6 +5,13 @@ All notable changes to this project are noted here. Versions follow
 
 ## [Unreleased]
 
+### Changed
+
+- This week: removing a meal or clearing the week can be undone. The top of the page says
+  "Removed Tacos." or "Cleared the week." with an Undo button for 10 minutes, which puts the
+  meals back in their old order (and the ticks, after a clear). Clear week no longer asks
+  for confirmation.
+
 ## [0.12.0] - 2026-11-30
 
 ### Changed
