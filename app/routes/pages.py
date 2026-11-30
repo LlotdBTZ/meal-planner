@@ -242,10 +242,13 @@ def _parse_day(value: Any) -> int | None:
     """A day from a form or Undo token: "" or None for no day, else 0 (Monday) to 6."""
     if value is None or value == "":
         return None
-    day = int(str(value))  # ValueError for anything that isn't a whole number
-    if day not in range(len(recipes.DAYS)):
-        raise ValueError(f"day must be 0-6, not {day}")
-    return day
+    text = str(value)
+    if text not in _DAY_VALUES:  # exactly what the picker sends: not " 3", "03" or "٣"
+        raise ValueError(f"not a day: {text!r}")
+    return int(text)
+
+
+_DAY_VALUES = {str(i) for i in range(len(recipes.DAYS))}
 
 
 @router.post("/week/undo")

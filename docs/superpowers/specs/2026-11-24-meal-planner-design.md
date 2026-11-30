@@ -176,10 +176,14 @@ without grocery-store integration.
   tapping the + again is the undo there.
   **Days:** each meal has a small day picker (No day, Mon … Sun). The meals
   are grouped under day headings, Monday first, with "No day yet" last; days
-  with no meals aren't shown. Meals added from Recipes start with no day.
+  with no meals aren't shown. Meals added from Recipes start with no day, except
+  a meal taken off this week and added back (the + on Recipes is the undo
+  there), which goes back on its day; Clear week forgets those days.
   With JavaScript the day saves as soon as it's picked and the meal moves under
   its new heading (in the order meals were added), keeping focus on the picker,
-  and a status line says "Moved Tacos to Wednesday." Quick changes save one at
+  and a status line says "Moved Tacos to Wednesday." Focus returns to the
+  picker after the move only when the keyboard was used (on iPhone, focusing a
+  select after a tap can reopen its picker). Quick changes save one at
   a time, so the last pick wins. A failed save puts the meal back and says why
   (Wi-Fi, or "refresh the page" if the meal left this week elsewhere). Without
   JavaScript, a **Set** button beside the picker submits it (app.js hides it),
@@ -347,6 +351,9 @@ ingredients
 week_selection
   recipe_id → recipes (one row per chosen meal),
   day (int, nullable: 0 = Monday … 6 = Sunday, null = no day yet)
+week_removed_days
+  recipe_id → recipes, day  -- day of a meal taken off this week, for re-adding;
+                            -- emptied by Clear week
 list_checks
   item_key (text)  -- "already have" ticks for the current week
 extraction_jobs
@@ -413,7 +420,8 @@ Meat & Seafood
 ```
 
 Once at least one meal has a day, the week's plan goes first, one line per
-day (short day names, meals in order), then a blank line, then the list:
+day (short day names, meals in order), then a blank line, then the list. The
+plan never goes on its own: with everything ticked there's nothing to copy.
 
 ```
 Mon: Birria Tacos

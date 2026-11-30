@@ -229,15 +229,27 @@ def delete_recipe(conn: sqlite3.Connection, recipe_id: int) -> bool:
 def add_to_week(conn: sqlite3.Connection, recipe_id: int) -> bool:
     if not conn.execute("SELECT 1 FROM recipes WHERE id = ?", (recipe_id,)).fetchone():
         return False
-    conn.execute(
-        "INSERT OR IGNORE INTO week_selection (recipe_id, added_at) VALUES (?, ?)",
-        (recipe_id, _now()),
-    )
+    with transaction(conn):
+        # back on the day it had when it was taken off this week, if any
+        conn.execute(
+            "INSERT OR IGNORE INTO week_selection (recipe_id, added_at, day) VALUES (?, ?,"
+            " (SELECT day FROM week_removed_days WHERE recipe_id = ?))",
+            (recipe_id, _now(), recipe_id),
+        )
+        conn.execute("DELETE FROM week_removed_days WHERE recipe_id = ?", (recipe_id,))
     return True
 
 
 def remove_from_week(conn: sqlite3.Connection, recipe_id: int) -> None:
-    conn.execute("DELETE FROM week_selection WHERE recipe_id = ?", (recipe_id,))
+    """Take a meal off this week, remembering its day (if it has one) for add_to_week."""
+    with transaction(conn):
+        conn.execute("DELETE FROM week_removed_days WHERE recipe_id = ?", (recipe_id,))
+        conn.execute(
+            "INSERT INTO week_removed_days (recipe_id, day)"
+            " SELECT recipe_id, day FROM week_selection WHERE recipe_id = ? AND day IS NOT NULL",
+            (recipe_id,),
+        )
+        conn.execute("DELETE FROM week_selection WHERE recipe_id = ?", (recipe_id,))
 
 
 def week_recipe_ids(conn: sqlite3.Connection) -> list[int]:
@@ -305,6 +317,7 @@ def restore_week(
                 " SELECT id, ?, ? FROM recipes WHERE id = ?",
                 (added_at, days.get(recipe_id), recipe_id),
             )
+            conn.execute("DELETE FROM week_removed_days WHERE recipe_id = ?", (recipe_id,))
             if recipe_id in days:  # re-added since (another tab): give it its day back
                 conn.execute(
                     "UPDATE week_selection SET day = ? WHERE recipe_id = ? AND day IS NULL",
@@ -317,6 +330,7 @@ def restore_week(
 def clear_week(conn: sqlite3.Connection) -> None:
     with transaction(conn):
         conn.execute("DELETE FROM week_selection")
+        conn.execute("DELETE FROM week_removed_days")
         conn.execute("DELETE FROM list_checks")
 
 

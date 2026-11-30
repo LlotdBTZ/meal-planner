@@ -137,6 +137,11 @@ function saveFailed(error) {
 // run) are hidden, and the meal moves under that day's heading straight away.
 document.querySelectorAll("[data-day-set]").forEach((button) => { button.hidden = true; });
 
+// Whether the last input was the keyboard rather than a tap or click.
+let keyboardInput = false;
+document.addEventListener("keydown", () => { keyboardInput = true; }, true);
+document.addEventListener("pointerdown", () => { keyboardInput = false; }, true);
+
 document.addEventListener("change", (event) => {
   const select = event.target;
   const form = select.closest?.("[data-day]");
@@ -144,8 +149,11 @@ document.addEventListener("change", (event) => {
   const meal = form.closest("li");
   const day = select.value;
   const pick = (select._picks = (select._picks ?? 0) + 1);
+  // Moving the row drops focus. Put it back for keyboard users, who'd lose their place;
+  // not after a tap, as focusing a select on iPhone can open its picker again.
+  const refocus = keyboardInput && document.activeElement === select;
   moveMeal(meal, day);
-  select.focus(); // moving the row can drop focus; keep it on the picker
+  if (refocus) select.focus();
   // One save at a time per meal, in the order picked, so they can't land out of order
   // (arrow keys on a desktop select fire a change per step). An error in one save
   // mustn't stop the ones after it.
@@ -226,7 +234,8 @@ function updateNotesText() {
     const lines = [...aisle.querySelectorAll('.check[aria-checked="false"] .line')].map((l) => l.textContent.trim());
     if (lines.length) out.push(aisle.querySelector("h3").textContent.trim(), ...lines);
   });
-  area.value = [area.dataset.plan, out.join("\n")].filter(Boolean).join("\n\n");
+  // the plan only comes with a list: with everything ticked there's nothing to copy
+  area.value = out.length ? [area.dataset.plan, out.join("\n")].filter(Boolean).join("\n\n") : "";
 }
 
 // --- Confirm destructive actions --------------------------------------------------

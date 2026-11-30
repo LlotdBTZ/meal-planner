@@ -57,5 +57,6 @@ def test_no_plan_until_a_meal_has_a_day():
 def test_plan_goes_above_the_list():
     lines = [line("onion", "Produce", "1")]
     assert to_notes_text(lines, plan="Mon: Tacos") == "Mon: Tacos\n\nProduce\n1 onion"
-    # everything ticked: just the plan
-    assert to_notes_text(lines, {"onion"}, plan="Mon: Tacos") == "Mon: Tacos"
+    # Bug: everything ticked copied the plan alone, so "Nothing to copy" never showed.
+    # The plan only comes with a list.
+    assert to_notes_text(lines, {"onion"}, plan="Mon: Tacos") == ""

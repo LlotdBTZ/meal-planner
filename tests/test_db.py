@@ -13,6 +13,7 @@ def test_migrate_creates_tables_and_sets_version(tmp_path):
         "recipes",
         "ingredients",
         "week_selection",
+        "week_removed_days",
         "list_checks",
         "extraction_jobs",
     } <= tables

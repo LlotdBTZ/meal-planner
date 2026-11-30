@@ -236,6 +236,48 @@ def test_undo_puts_the_day_back_on_a_meal_re_added_since(conn):
     assert recipes.week_days(conn) == {a: 1}
 
 
+def test_a_meal_taken_off_and_added_back_keeps_its_day(conn):
+    # Bug: on Recipes, tapping + again (the undo there) brought a meal back with no day.
+    a = recipes.create_recipe(conn, Recipe(name="A", ingredients=[]))
+    b = recipes.create_recipe(conn, Recipe(name="B", ingredients=[]))
+    recipes.add_to_week(conn, a)
+    recipes.add_to_week(conn, b)
+    recipes.set_week_day(conn, a, 2)
+    recipes.remove_from_week(conn, a)
+    recipes.remove_from_week(conn, b)
+    recipes.add_to_week(conn, a)
+    recipes.add_to_week(conn, b)
+    assert recipes.week_days(conn) == {a: 2, b: None}
+    # remembered once: taken off again with no day, it comes back with no day
+    recipes.set_week_day(conn, a, None)
+    recipes.remove_from_week(conn, a)
+    recipes.add_to_week(conn, a)
+    assert recipes.week_days(conn)[a] is None
+
+
+def test_clearing_the_week_forgets_removed_meals_days(conn):
+    a = recipes.create_recipe(conn, Recipe(name="A", ingredients=[]))
+    recipes.add_to_week(conn, a)
+    recipes.set_week_day(conn, a, 2)
+    recipes.remove_from_week(conn, a)
+    recipes.clear_week(conn)
+    recipes.add_to_week(conn, a)
+    assert recipes.week_days(conn) == {a: None}
+
+
+def test_undo_after_a_remove_doesnt_leave_a_stale_day(conn):
+    a = recipes.create_recipe(conn, Recipe(name="A", ingredients=[]))
+    recipes.add_to_week(conn, a)
+    recipes.set_week_day(conn, a, 2)
+    snapshot = recipes.week_snapshot(conn, [a])
+    recipes.remove_from_week(conn, a)
+    recipes.restore_week(conn, snapshot["meals"], [], dict(snapshot["days"]))
+    recipes.set_week_day(conn, a, None)
+    recipes.remove_from_week(conn, a)
+    recipes.add_to_week(conn, a)
+    assert recipes.week_days(conn) == {a: None}
+
+
 def test_week_added_order(conn):
     a = recipes.create_recipe(conn, Recipe(name="A", ingredients=[]))
     b = recipes.create_recipe(conn, Recipe(name="B", ingredients=[]))

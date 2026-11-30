@@ -2,7 +2,8 @@
 
 One line per item, grouped under plain section-name lines, in store-section
 order. Items ticked as "already have it" are left out; empty sections are dropped.
-Once a meal has a day, the week's plan ("Mon: Tacos") goes above the list.
+Once a meal has a day, the week's plan ("Mon: Tacos") goes above the list (but not on
+its own: with everything ticked there's nothing to copy).
 In Notes: paste, select all, tap the checklist button.
 """
 
@@ -47,4 +48,6 @@ def to_notes_text(
         if texts:
             out.append(section)
             out.extend(texts)
+    if not out:
+        return ""  # nothing to buy: nothing to copy, not the plan alone
     return "\n\n".join(part for part in (plan, "\n".join(out)) if part)

@@ -42,7 +42,7 @@ function controlledFetch() {
   return { fetch, calls };
 }
 
-function weekPage(fetch) {
+function weekPage(fetch, { unticked = ["onion"] } = {}) {
   const tacos = meal(1, "Tacos", "0", 1);
   const soup = meal(2, "Soup", "", 0);
   const curry = meal(3, "Curry", "2", 2);
@@ -56,7 +56,7 @@ function weekPage(fetch) {
   area.dataset.plan = "Mon: Tacos\nWed: Curry\nNo day: Soup";
   const aisle = new FakeElement({
     children: { h3: new FakeElement({ text: "Produce" }) },
-    all: { '.check[aria-checked="false"] .line': [new FakeElement({ text: "onion" })] },
+    all: { '.check[aria-checked="false"] .line': unticked.map((text) => new FakeElement({ text })) },
   });
   const toast = new FakeElement({ hidden: true });
   const setButtons = [new FakeElement(), new FakeElement()];
@@ -69,8 +69,15 @@ function weekPage(fetch) {
     fetch,
     location,
   });
-  const pick = (m, day) => { m.select.value = day; return page.document.dispatch("change", m.select); };
-  return { ...page, tacos, soup, curry, groups, area, toast, location, pick, setButtons };
+  // like a browser: the picker has focus while its value changes
+  const pick = (m, day) => {
+    page.document.activeElement = m.select;
+    m.select.value = day;
+    return page.document.dispatch("change", m.select);
+  };
+  /** The last input was a key press (true) or a tap/click (false). */
+  const input = (keyboard) => page.document.dispatch(keyboard ? "keydown" : "pointerdown", page.document.body);
+  return { ...page, tacos, soup, curry, groups, area, toast, location, pick, input, setButtons };
 }
 
 const names = (g) => g.querySelectorAll(".meal-name").map((n) => n.textContent);
@@ -82,7 +89,8 @@ test("the Set buttons are hidden: a day saves as soon as it's picked", () => {
 
 test("picking a day saves it, moves the meal under that day, and says so", async () => {
   const { fetch, calls } = controlledFetch();
-  const { pick, soup, groups: [mon, wed, , none], area, toast, flush } = weekPage(fetch);
+  const { pick, input, soup, groups: [mon, wed, , none], area, toast, flush } = weekPage(fetch);
+  await input(true);
   pick(soup, "2");
   await flush();
   assert.deepEqual(calls.map((c) => [c.url, c.day]), [["/week/day/2?next=/week", "2"]]);
@@ -91,7 +99,7 @@ test("picking a day saves it, moves the meal under that day, and says so", async
   assert.equal(wed.hidden, false);
   assert.equal(none.hidden, true, "No day yet hides once it's empty");
   assert.equal(mon.hidden, false);
-  assert.equal(soup.select.focused, true, "focus stays on the picker after the move");
+  assert.equal(soup.select.focused, true, "keyboard: focus stays on the picker after the move");
   assert.equal(area.value, "Mon: Tacos\nWed: Soup, Curry\n\nProduce\nonion");
   calls[0].resolve(SAVED);
   await flush();
@@ -99,6 +107,24 @@ test("picking a day saves it, moves the meal under that day, and says so", async
   // announced for screen readers (the toast is role="status")
   assert.equal(toast.hidden, false);
   assert.equal(toast.textContent, "Moved Soup to Wednesday.");
+});
+
+// Bug risk: on iPhone, focusing a select from a tap can open its picker again, so
+// focus only comes back for keyboard users (who'd otherwise lose their place).
+test("after a tap, the picker isn't focused again", async () => {
+  const { pick, input, soup, groups: [, wed], flush } = weekPage(async () => SAVED);
+  await input(false);
+  await pick(soup, "2");
+  await flush();
+  assert.deepEqual(names(wed), ["Soup", "Curry"]);
+  assert.equal(soup.select.focused, false);
+});
+
+test("everything ticked: nothing to copy, not the plan alone", async () => {
+  const { pick, soup, area, flush } = weekPage(async () => SAVED, { unticked: [] });
+  await pick(soup, "2");
+  await flush();
+  assert.equal(area.value, "");
 });
 
 test("a meal moved later in the order goes after the earlier ones", async () => {

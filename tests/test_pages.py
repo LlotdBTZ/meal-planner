@@ -791,6 +791,12 @@ def test_week_groups_meals_by_day(client, conn):
     plan = "Mon: Soup\nWed: Tacos\nNo day: Curry"
     assert f"{plan}\n\nProduce\n" in body
     assert f'data-plan="{plan}"' in body
+    # Bug: with everything ticked, the plan alone was copied, so "Nothing to copy"
+    # never showed. The plan only comes with a list.
+    for key in ("beef chuck", "onion"):
+        recipes.set_checked(conn, key, True)
+    body = client.get("/week").text
+    assert re.search(r"data-notes-text[^>]*readonly[^>]*></textarea>", body)
 
 
 def test_set_a_meals_day(client, conn):
@@ -808,12 +814,23 @@ def test_set_a_meals_day(client, conn):
 def test_set_day_rejects_bad_input(client, conn):
     tacos = make_recipe(conn, "Tacos")
     fetch = {"X-Requested-With": "fetch"}
-    for bad in ("7", "-1", "Monday", "1.5"):
+    # Bug: int() also took " 3", "+3", "03" and other scripts' digits ("٣")
+    for bad in ("7", "-1", "Monday", "1.5", " 3", "+3", "03", "٣", "3 "):
         resp = client.post(f"/week/day/{tacos}", data={"day": bad}, headers=fetch)
         assert resp.status_code == 400
     # not in this week (or no such recipe)
     assert client.post(f"/week/day/{tacos}", data={"day": "1"}, headers=fetch).status_code == 404
     assert client.post("/week/day/999", data={"day": "1"}, headers=fetch).status_code == 404
+
+
+def test_toggling_a_meal_off_and_on_from_recipes_keeps_its_day(client, conn):
+    tacos = make_recipe(conn, "Tacos")
+    recipes.add_to_week(conn, tacos)
+    recipes.set_week_day(conn, tacos, 2)
+    client.post(f"/week/remove/{tacos}?next=/")
+    client.post(f"/week/add/{tacos}?next=/")
+    assert recipes.week_days(conn) == {tacos: 2}
+    assert "Wed: Tacos" in client.get("/week").text
 
 
 def test_set_day_failure_without_js_is_a_plain_message(client, conn):
