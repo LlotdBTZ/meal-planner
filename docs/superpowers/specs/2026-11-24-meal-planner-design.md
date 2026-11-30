@@ -357,8 +357,14 @@ week_selection
 list_checks
   item_key (text)  -- "already have" ticks for the current week
 extraction_jobs
-  id, url_or_text, status, stage, result_json, error, created_at
+  id, url_or_text, status, stage, result_json, error, created_at,
+  saved_recipe_id (nullable: the recipe its review was saved as)
 ```
+
+Saving a review a second time (a double tap, or Back then Save) goes to the
+recipe it was already saved as instead of making a copy. A thumbnail file is
+deleted only when no recipe shows it any more. Amounts must be positive,
+finite and at most 10,000; anything else is "not an amount".
 
 Sections (fixed list): Produce, Meat & Seafood, Dairy & Eggs, Bakery,
 Pantry, Spices, Frozen, Other.
@@ -464,7 +470,11 @@ browsers) the bar shows **Copy list** alone, exactly as before.
 A website can't appear in the iOS share sheet, so the README includes steps
 to build an iOS Shortcut: accepts URLs from the share sheet → opens
 `http://<pi>:8080/add?url=<encoded>` in Safari, which starts extraction
-immediately (after login, if needed).
+immediately (after login, if needed). It starts on its own only when the page
+was opened directly or from the app itself (the browser's `Sec-Fetch-Site` is
+`none` or `same-origin`). A link to `/add?url=` from another website only fills
+in the box and waits for a tap on Get recipe, so no site can make the Pi fetch
+an address or spend Claude credits without the user's say.
 
 ### 6.8 Login
 

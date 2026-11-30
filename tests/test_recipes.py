@@ -245,3 +245,12 @@ def test_week_entries_in_the_order_added(conn):
     recipes.add_to_week(conn, a)
     recipes.set_week_day(conn, a, 0)
     assert recipes.week_entries(conn) == [(b, None), (a, 0)]  # in order added
+
+
+@pytest.mark.parametrize("bad", [float("inf"), float("-inf"), 1e308])
+def test_impossible_saved_amounts_read_back_as_none(conn, bad):
+    # Saved before amounts were checked; they would crash the grocery list.
+    rid = recipes.create_recipe(conn, tacos())
+    conn.execute("UPDATE ingredients SET quantity = ? WHERE item = 'beef chuck'", (bad,))
+    beef = recipes.get_recipe(conn, rid).ingredients[0]
+    assert beef.item == "beef chuck" and beef.quantity is None

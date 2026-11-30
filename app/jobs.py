@@ -44,6 +44,7 @@ class Job:
     error: str | None
     created_at: str
     updated_at: str
+    saved_recipe_id: int | None = None
 
 
 def _now() -> str:
@@ -81,7 +82,13 @@ def get_job(conn: sqlite3.Connection, job_id: int) -> Job | None:
         error=row["error"],
         created_at=row["created_at"],
         updated_at=row["updated_at"],
+        saved_recipe_id=row["saved_recipe_id"],
     )
+
+
+def mark_saved(conn: sqlite3.Connection, job_id: int, recipe_id: int) -> None:
+    """Remember which recipe this job's review was saved as."""
+    conn.execute("UPDATE extraction_jobs SET saved_recipe_id = ? WHERE id = ?", (recipe_id, job_id))
 
 
 def _update(conn: sqlite3.Connection, job_id: int, **fields: str | None) -> None:

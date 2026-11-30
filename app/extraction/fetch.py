@@ -14,6 +14,7 @@ from yt_dlp.utils import DownloadError
 
 from app.extraction.platforms import SOCIAL_PLATFORMS, detect_platform, is_url
 from app.extraction.schema import ExtractionError
+from app.extraction.web import read_capped
 
 __all__ = ["SOCIAL_PLATFORMS", "PostFetcher", "PostMetadata", "detect_platform", "is_url"]
 
@@ -115,14 +116,17 @@ class PostFetcher:
     def save_thumbnail(self, image_url: str, dest_dir: Path) -> str | None:
         """Save an image locally (CDN links expire). Returns the filename, or None."""
         try:
-            resp = self.http.get(image_url)
+            with self.http.stream("GET", image_url) as resp:
+                content_type = resp.headers.get("content-type", "").split(";")[0].strip()
+                ext = _IMAGE_EXTENSIONS.get(content_type)
+                if resp.status_code != 200 or not ext:
+                    return None
+                body = read_capped(resp, MAX_THUMBNAIL_BYTES)
         except httpx2.HTTPError:
             return None
-        content_type = resp.headers.get("content-type", "").split(";")[0].strip()
-        ext = _IMAGE_EXTENSIONS.get(content_type)
-        if resp.status_code != 200 or not ext or len(resp.content) > MAX_THUMBNAIL_BYTES:
+        if body is None:
             return None
         dest_dir.mkdir(parents=True, exist_ok=True)
         name = f"{uuid.uuid4().hex}{ext}"
-        (dest_dir / name).write_bytes(resp.content)
+        (dest_dir / name).write_bytes(body)
         return name

@@ -299,6 +299,8 @@ def test_edit_saves_and_keeps_source(client, conn):
         ({"servings": "lots"}, "whole number"),
         ({"item": ["", "", ""]}, "at least one ingredient"),
         ({"qty": ["a few", "", ""]}, "isn&#39;t an amount"),
+        ({"qty": ["inf", "", ""]}, "isn&#39;t an amount"),
+        ({"qty": ["1e308", "", ""]}, "isn&#39;t an amount"),
         ({"item": ["Shrimp", "", ""], "qty": ["1", "2", ""]}, "Row 2 has an amount"),
     ],
 )
@@ -317,6 +319,17 @@ def test_delete_recipe_and_thumbnail(client, conn, settings):
     resp = client.post(f"/recipe/{rid}/delete")
     assert resp.status_code == 303 and resp.headers["location"] == "/"
     assert recipes.get_recipe(conn, rid) is None
+    assert not (settings.thumbnails_dir / THUMB).exists()
+
+
+def test_delete_keeps_a_thumbnail_another_recipe_uses(client, conn, settings):
+    settings.thumbnails_dir.mkdir(parents=True, exist_ok=True)
+    (settings.thumbnails_dir / THUMB).write_bytes(b"jpg")
+    first, second = make_recipe(conn, thumb=THUMB), make_recipe(conn, thumb=THUMB)
+    client.post(f"/recipe/{first}/delete")
+    assert (settings.thumbnails_dir / THUMB).exists()
+    assert client.get(f"/thumbs/{THUMB}").status_code == 200
+    client.post(f"/recipe/{second}/delete")
     assert not (settings.thumbnails_dir / THUMB).exists()
 
 
@@ -346,9 +359,31 @@ def test_pages_require_login(settings):
 def test_add_page(client):
     body = client.get("/add").text
     assert "data-add-form" in body and "data-autostart" not in body
-    body = client.get("/add?url=https%3A%2F%2Fwww.tiktok.com%2Fx").text
+    # The iPhone Shortcut opens the page directly (Sec-Fetch-Site: none)
+    body = client.get(
+        "/add?url=https%3A%2F%2Fwww.tiktok.com%2Fx", headers={"sec-fetch-site": "none"}
+    ).text
     assert "data-autostart" in body
     assert "https://www.tiktok.com/x</textarea>" in body
+    assert "data-confirm-source" not in body
+
+
+@pytest.mark.parametrize("site", ["none", "same-origin"])
+def test_add_link_opened_directly_or_from_the_app_starts(client, site):
+    body = client.get("/add?url=https%3A%2F%2Fx.com%2Fr", headers={"sec-fetch-site": site}).text
+    assert "data-autostart" in body
+
+
+@pytest.mark.parametrize("site", ["cross-site", "same-site", None])
+def test_add_link_from_another_site_waits_for_a_tap(client, site):
+    # Bug: any website could link to /add?url=… and the job started straight away,
+    # making the Pi fetch that address (even on the home network) and spend API calls.
+    # Browsers that don't say where the link came from also wait for a tap.
+    headers = {"sec-fetch-site": site} if site else {}
+    body = client.get("/add?url=http%3A%2F%2F192.168.1.1%2Fadmin", headers=headers).text
+    assert "data-autostart" not in body
+    assert "http://192.168.1.1/admin</textarea>" in body
+    assert "data-confirm-source" in body and "then tap Get recipe" in body
 
 
 def test_add_page_has_an_empty_progress_list(client):
@@ -441,6 +476,28 @@ def test_review_save_creates_recipe(client, conn):
         ["Cook it"],
     )
     assert r.ingredients[0].raw_text == "1 lb shrimp, peeled"
+
+
+def test_review_saved_twice_makes_one_recipe(client, conn):
+    # A double tap, or Back and Save again, must not make a copy sharing the thumbnail.
+    jid = done_job(conn, DRAFT)
+    form = editor_form(thumbnail_path=THUMB)
+    first = client.post(f"/review/{jid}", data=form)
+    again = client.post(f"/review/{jid}", data=editor_form(name="Changed"))
+    assert again.status_code == 303
+    assert again.headers["location"] == first.headers["location"]
+    assert [r.name for r in recipes.list_recipes(conn)] == ["Garlic Shrimp"]
+    # Back to the review page goes to the saved recipe, not a fresh copy of the draft
+    assert client.get(f"/review/{jid}").headers["location"] == first.headers["location"]
+
+
+def test_review_of_a_saved_then_deleted_recipe_goes_home(client, conn):
+    jid = done_job(conn, DRAFT)
+    location = client.post(f"/review/{jid}", data=editor_form()).headers["location"]
+    client.post(f"{location}/delete")
+    assert client.post(f"/review/{jid}", data=editor_form()).headers["location"] == "/"
+    assert client.get(f"/review/{jid}").headers["location"] == "/"
+    assert recipes.list_recipes(conn) == []
 
 
 def test_review_save_rejects_unsafe_fields(client, conn):

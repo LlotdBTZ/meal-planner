@@ -3,6 +3,7 @@ import json
 import httpx2
 import pytest
 
+from app.extraction import web
 from app.extraction.schema import ExtractionError
 from app.extraction.web import fetch_page, find_jsonld_recipe, parse_page
 
@@ -65,7 +66,6 @@ def test_without_jsonld_uses_visible_text_and_og_image():
 
 
 def test_long_pages_are_truncated_and_flagged(monkeypatch):
-    from app.extraction import web
 
     monkeypatch.setattr(web, "MAX_TEXT_CHARS", 10)
     content = parse_page(page(body="<p>" + "x" * 50 + "</p>"))
@@ -106,3 +106,53 @@ def test_fetch_page_network_error():
 
     with pytest.raises(ExtractionError, match="Couldn't load"):
         fetch_page("https://blog/x", client(handler))
+
+
+def endless(sent):
+    """A body that never ends; `sent` counts the chunks the client actually read."""
+
+    def chunks():
+        while True:
+            sent.append(1)
+            yield b"<p>" + b"x" * 1021 + b"</p>"
+
+    return chunks()
+
+
+def test_fetch_page_stops_reading_a_body_past_the_limit(monkeypatch):
+    # Bug: the whole body was read into memory before its size was checked, so a huge
+    # (or endless) page could run the Pi out of memory.
+    monkeypatch.setattr(web, "MAX_PAGE_BYTES", 10 * 1024)
+    sent: list[int] = []
+
+    def handler(request):
+        return httpx2.Response(200, content=endless(sent), headers={"content-type": "text/html"})
+
+    with pytest.raises(ExtractionError, match="too large"):
+        fetch_page("https://blog/x", client(handler))
+    assert len(sent) <= 12
+
+
+def test_fetch_page_refuses_a_declared_length_past_the_limit(monkeypatch):
+    monkeypatch.setattr(web, "MAX_PAGE_BYTES", 10)
+    sent: list[int] = []
+
+    def handler(request):
+        headers = {"content-type": "text/html", "content-length": "11"}
+        return httpx2.Response(200, content=endless(sent), headers=headers)
+
+    with pytest.raises(ExtractionError, match="too large"):
+        fetch_page("https://blog/x", client(handler))
+    assert sent == []
+
+
+@pytest.mark.parametrize(
+    "content_type", ["text/html; charset=iso-8859-1", "text/html; charset=not-a-charset"]
+)
+def test_fetch_page_decodes_the_declared_charset(content_type):
+    body = "<p>Crème brûlée</p>".encode("latin-1" if "8859" in content_type else "utf-8")
+
+    def handler(request):
+        return httpx2.Response(200, content=body, headers={"content-type": content_type})
+
+    assert fetch_page("https://blog/x", client(handler)).text == "Crème brûlée"

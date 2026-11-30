@@ -10,7 +10,7 @@ import re
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
-from app.recipes import SECTIONS, Ingredient
+from app.recipes import SECTIONS, Ingredient, sane_quantity
 
 
 class ExtractionError(Exception):
@@ -85,11 +85,18 @@ _UNICODE_FRACTIONS = {
 
 
 def parse_quantity(value: Any) -> float | None:
-    """Accept numbers or strings like "2", "1/2", "1 1/2", "1½", "2-3" (upper bound)."""
+    """Accept numbers or strings like "2", "1/2", "1 1/2", "1½", "2-3" (upper bound).
+
+    Anything that isn't a real amount (zero, negative, inf, nan, or more than
+    MAX_QUANTITY) is None.
+    """
     if value is None or isinstance(value, bool):
         return None
     if isinstance(value, int | float):
-        return float(value) if value > 0 else None
+        try:
+            return sane_quantity(float(value))
+        except OverflowError:  # an int too big for a float
+            return None
     text = str(value).strip()
     if not text:
         return None
@@ -108,7 +115,7 @@ def parse_quantity(value: Any) -> float | None:
                 total += float(token)
         except (ValueError, ZeroDivisionError):
             return None
-    return total if total > 0 else None
+    return sane_quantity(total)
 
 
 def _clean_str(value: Any) -> str | None:

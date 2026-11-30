@@ -148,15 +148,42 @@ def parse_page(html: str) -> PageContent:
     return PageContent(text=text[:MAX_TEXT_CHARS], image_url=parser.og_image, truncated=truncated)
 
 
+def read_capped(resp: httpx2.Response, limit: int) -> bytes | None:
+    """Read a streamed response's body, or None (stopping early) if it's over `limit`.
+
+    The Pi has 1GB of RAM, so a huge or endless body must never be read whole.
+    Counts decoded bytes, so a small compressed body that unpacks to a huge one
+    is caught too.
+    """
+    length = resp.headers.get("content-length", "")
+    if length.isascii() and length.isdigit() and int(length) > limit:
+        return None
+    body = bytearray()
+    for chunk in resp.iter_bytes():
+        body += chunk
+        if len(body) > limit:
+            return None
+    return bytes(body)
+
+
+def _decode(body: bytes, charset: str | None) -> str:
+    try:
+        return body.decode(charset or "utf-8", errors="replace")
+    except LookupError:  # a charset Python doesn't know
+        return body.decode("utf-8", errors="replace")
+
+
 def fetch_page(url: str, http: httpx2.Client) -> PageContent:
     try:
-        resp = http.get(url, headers={"User-Agent": USER_AGENT})
+        with http.stream("GET", url, headers={"User-Agent": USER_AGENT}) as resp:
+            if resp.status_code >= 400:
+                raise ExtractionError(f"That page returned an error ({resp.status_code}).")
+            if "html" not in resp.headers.get("content-type", "html"):
+                raise ExtractionError("That link isn't a web page.")
+            body = read_capped(resp, MAX_PAGE_BYTES)
+            charset = resp.charset_encoding
     except httpx2.HTTPError as e:
         raise ExtractionError("Couldn't load that page.") from e
-    if resp.status_code >= 400:
-        raise ExtractionError(f"That page returned an error ({resp.status_code}).")
-    if "html" not in resp.headers.get("content-type", "html"):
-        raise ExtractionError("That link isn't a web page.")
-    if len(resp.content) > MAX_PAGE_BYTES:
+    if body is None:
         raise ExtractionError("That page is too large to read.")
-    return parse_page(resp.text)
+    return parse_page(_decode(body, charset))

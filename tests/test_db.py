@@ -75,3 +75,17 @@ def test_week_day_must_be_a_day_of_the_week(tmp_path):
     for bad in (7, -1):
         with pytest.raises(sqlite3.IntegrityError):
             conn.execute("UPDATE week_selection SET day = ?", (bad,))
+
+
+def test_saved_recipe_migration_keeps_existing_jobs(tmp_path):
+    # Additive: jobs from before the upgrade aren't marked saved, and the previous
+    # release's insert (no saved_recipe_id) still works after it.
+    conn = db.connect(tmp_path / "t.db")
+    conn.executescript(f"BEGIN;\n{db.MIGRATIONS[0]}\n;PRAGMA user_version = 1;\nCOMMIT;")
+    old_job = """INSERT INTO extraction_jobs (url_or_text, status, created_at, updated_at)
+                 VALUES ('x', 'done', 'x', 'x')"""
+    conn.execute(old_job)
+    db.migrate(conn)
+    conn.execute(old_job)
+    rows = conn.execute("SELECT saved_recipe_id FROM extraction_jobs").fetchall()
+    assert [r[0] for r in rows] == [None, None]

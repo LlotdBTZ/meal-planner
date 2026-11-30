@@ -6,6 +6,7 @@ import httpx2
 import pytest
 from yt_dlp.utils import DownloadError
 
+from app.extraction import fetch
 from app.extraction.fetch import PostFetcher, PostMetadata, detect_platform, is_url
 from app.extraction.platforms import platform_hosts, shared_link
 from app.extraction.schema import ExtractionError
@@ -223,3 +224,34 @@ def test_save_thumbnail_network_error(tmp_path):
         raise httpx2.ConnectError("down")
 
     assert PostFetcher(http=http(handler)).save_thumbnail("https://cdn/x", tmp_path) is None
+
+
+def endless_image(sent):
+    while True:
+        sent.append(1)
+        yield b"x" * 1024
+
+
+def test_save_thumbnail_stops_reading_an_image_past_the_limit(tmp_path, monkeypatch):
+    # Bug: the whole image was read into memory before its size was checked.
+    monkeypatch.setattr(fetch, "MAX_THUMBNAIL_BYTES", 10 * 1024)
+    sent: list[int] = []
+
+    def chunks():
+        return endless_image(sent)
+
+    def handler(request):
+        return httpx2.Response(200, content=chunks(), headers={"content-type": "image/jpeg"})
+
+    assert PostFetcher(http=http(handler)).save_thumbnail("https://cdn/x", tmp_path) is None
+    assert len(sent) <= 12
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_save_thumbnail_refuses_a_declared_length_past_the_limit(tmp_path, monkeypatch):
+    monkeypatch.setattr(fetch, "MAX_THUMBNAIL_BYTES", 10)
+    sent: list[int] = []
+    headers = {"content-type": "image/jpeg", "content-length": "11"}
+    response = httpx2.Response(200, content=endless_image(sent), headers=headers)
+    assert PostFetcher(http=http(lambda r: response)).save_thumbnail("u", tmp_path) is None
+    assert sent == []
