@@ -231,3 +231,27 @@ and 6.6 (revised 2026-11-29).
   mentioned there. CHANGELOG under `[Unreleased]`.
 - Manual: iPhone over Tailscale HTTPS (screen stays awake, cross-offs while
   cooking) and LAN HTTP (works, with the hint).
+
+### 16. Review/edit: one-line ingredient rows on phones (design 6.1.2)
+- `_ingredient_row.html`: a summary button (`data-row-summary`,
+  `aria-expanded`, `aria-controls` the fields) holding the readable line and
+  the section label; fields wrapped in a container JS can collapse. Rendered
+  open (no JS = today's form). Server renders the initial line with the
+  existing `ingredient_line` filter so it matches the recipe page.
+- `app.js`: below 640px (`matchMedia("(max-width: 39.99rem)")`, re-checked on
+  change) collapse rows with an ingredient name; open one at a time; move
+  focus to the amount on open; rebuild the line from the fields on `input`
+  (same format as `ingredient_line`: amount, unit, item, ", note"); new rows
+  start open; Remove hides the row, shows "Removed <item>. Undo" for ~5s, and
+  Undo restores it in place. The removed row's inputs must not be posted.
+- `style.css`: the summary line (readable text, section as a small pill,
+  muted "Originally"), the open/closed states, ≥44px targets; hidden above
+  640px where rows show all fields as today.
+- JS tests (`tests/js/editor.test.mjs`): collapse on phones and not on wide
+  screens; open/close and one-at-a-time; focus on open; line follows the
+  fields; empty-name rows and new rows open; remove + undo restores in place;
+  removed rows aren't posted. Route test: the summary and line render for
+  each row, with `ingredient_line` text.
+- Screenshots at 390px (collapsed, one open, undo toast) and 1280px, light and
+  dark. CHANGELOG under `[Unreleased]`.
+- Manual: review a real TikTok extraction on the iPhone.
