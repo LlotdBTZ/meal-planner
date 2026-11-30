@@ -1,0 +1,74 @@
+# Decision log
+
+Significant design and architecture decisions, newest first. The design doc
+(`docs/superpowers/specs/2026-11-24-meal-planner-design.md`) says *what* the app does;
+this log says *why* it was built that way. Earlier decisions are recorded in the design
+doc's revision notes and in PR descriptions.
+
+## 2026-11-29: One optional day per meal, stored on `week_selection` (#77, v0.17.0)
+
+- **Decision:** Migration 2 adds a nullable `week_selection.day INTEGER CHECK (day
+  BETWEEN 0 AND 6)` column, where 0 is Monday and NULL means "no day yet". A meal has at
+  most one day. It has no dates and no meal slots. Removing a meal from the week also
+  removes its day.
+- **Alternatives:** A separate `week_plan(recipe_id, day)` table, which would allow a
+  meal on several days. Real dates, which would allow past and future weeks. A
+  Sunday-first week.
+- **Rationale:** One column is the smallest change that matches the design ("one day per
+  meal in this week"). Adding a column keeps the migration additive, so automatic
+  rollback to v0.16.0 still works on the migrated database. Dates and several weeks are
+  still non-goals. Monday-first matches how the owner plans the week and can be changed
+  later (see TODO.md).
+
+## 2026-11-29: Undo tokens get a separate `days` key (#77)
+
+- **Decision:** The signed Undo snapshot keeps `meals` as `[id, added_at]` pairs and adds
+  `days: [[id, day], …]` alongside them.
+- **Alternatives:** Make each `meals` entry `[id, added_at, day]`.
+- **Rationale:** After an automatic rollback, the previous release must still read a
+  token issued by the new one. It unpacks two values per meal and ignores keys it doesn't
+  know. Tokens issued before days existed simply have no `days` key.
+
+## 2026-11-29: The grocery list follows the order meals were added, not their days (#77)
+
+- **Decision:** `combine_meals` gets meals in the order they were added. Meals are
+  grouped by day only in the meals list and the plan text.
+- **Alternatives:** Combine in day order.
+- **Rationale:** With JS, picking a day moves the meal without a reload. If the list
+  depended on day order, its order and its "which meals need this" notes would change
+  silently or go out of date. One grocery list for the whole week is still the goal.
+
+## 2026-11-29: Days save on change, one save at a time per meal, with a no-JS fallback (#77)
+
+- **Decision:** With JS, changing the picker moves the row right away and sends a POST
+  with fetch. Saves for one meal are chained, and a newer pick replaces an older one
+  before it is sent. If the server answers with an error, the meal goes back to its
+  saved day. If there is no answer, the meal stays put and the toast says to refresh.
+  Without JS, a **Set** button submits the form, and errors redirect to
+  `/week?day_failed=…`.
+- **Alternatives:** Keep the Set button with JS too. Reload the page after each save.
+  Allow saves in parallel.
+- **Rationale:** This is progressive enhancement, as CLAUDE.md requires. On a desktop,
+  each arrow-key step on a select fires a `change` event, so parallel saves could finish
+  out of order. When a request times out, the server may or may not have saved, so
+  moving the meal back could be wrong either way.
+
+## 2026-11-29: Page transitions use CSS view transitions only (#74, v0.16.0)
+
+- **Decision:** `@view-transition { navigation: auto; }` applies only inside
+  `prefers-reduced-motion: no-preference`. Recipe photos share
+  `view-transition-name: photo-<id>`, set with an inline `style` in the templates. The
+  tab bar has its own name, so it stays still.
+- **Alternatives:** A JS router or animation library. No animation at all.
+- **Rationale:** It needs no JS and no dependency, and browsers without support simply
+  navigate as before. Reduce Motion turns it off. The trade-off: a future
+  Content-Security-Policy must allow inline styles, or these names must move into CSS
+  (see TODO.md).
+
+## 2026-11-29: Delete is a small text button under Edit (#75, v0.16.0)
+
+- **Decision:** On the recipe page, Edit recipe is the full-width primary button, and
+  Delete is a small red text button below it. Delete still asks for confirmation.
+- **Alternatives:** Two buttons of the same size side by side, which was the old layout.
+- **Rationale:** This follows "one primary action per screen" and makes a destructive
+  tap less likely. The tap target still meets `--tap`.

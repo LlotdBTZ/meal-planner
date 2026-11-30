@@ -10,6 +10,8 @@ pick meals for the week → combined grocery list → copy into iPhone Notes.
 
 - Design (source of truth for *what*): `docs/superpowers/specs/2026-11-24-meal-planner-design.md`
 - Build plan (source of truth for *order*): `docs/superpowers/plans/2026-11-24-meal-planner-plan.md`
+- Backlog and tech debt: `TODO.md` ("Start here next time" at the top). Why things
+  were built the way they are: `docs/DECISIONS.md`. Keep both current.
 - Stack: Python ≥3.11, FastAPI, Jinja2 server-rendered pages, vanilla JS,
   SQLite (stdlib `sqlite3`), yt-dlp, Claude API. No frontend build step.
 - Runs on a Raspberry Pi 3 B+ (1GB RAM) next to Pi-hole: port 8080,
