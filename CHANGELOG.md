@@ -7,6 +7,9 @@ All notable changes to this project are noted here. Versions follow
 
 ### Added
 
+- Checking or editing a recipe on a phone: each ingredient shows as one readable line
+  ("2 lb beef chuck, cubed") with its store section; tap it to edit its fields. Rows without
+  a name start open. Removing an ingredient can be undone for a few seconds.
 - Recipe: Cook Mode now makes the ingredients and steps bigger, opens the steps, and lets you
   tap an ingredient or step to cross it off as you go, with the next step highlighted.
   Cross-offs aren't saved and clear when Cook Mode is turned off.

@@ -171,19 +171,107 @@ document.addEventListener("click", (event) => {
   else if (event.target.closest("[data-copy]")) copyList();
 });
 
-// --- Editor: add and remove ingredient rows -----------------------------------------
-document.addEventListener("click", (event) => {
-  const add = event.target.closest("[data-add-row]");
-  if (add) {
-    const form = add.closest("[data-editor]");
-    const row = form.querySelector("[data-row-template]").content.firstElementChild.cloneNode(true);
-    form.querySelector("[data-rows]").append(row);
-    row.querySelector(".qty").focus();
-    return;
+// --- Editor: ingredient rows (design 6.1.2) -------------------------------------------
+// On phones ("compact") each row shows one readable line and opens to edit, one at a
+// time. Everywhere, Add an ingredient opens a new row and Remove can be undone.
+// Without this script every row shows all its fields, which is the wide layout.
+function initEditor() {
+  const form = document.querySelector("[data-editor]");
+  if (!form) return;
+  const undo = document.querySelector("[data-undo]");
+  const phone = window.matchMedia("(max-width: 39.99rem)");
+  let rowCount = 0;
+  let removed = null; // { row, parent, next } of the last removed row, for Undo
+
+  const field = (row, name) => row.querySelector(`[name="${name}"]`);
+  const rows = () => [...form.querySelectorAll("[data-ing-row]")];
+  const compact = () => form.classList.contains("compact");
+
+  function setOpen(row, open) {
+    row.classList.toggle("open", open);
+    row.querySelector("[data-row-summary]").setAttribute("aria-expanded", String(open));
   }
-  const remove = event.target.closest("[data-remove-row]");
-  if (remove) remove.closest(".ing-row").remove();
-});
+
+  function openOnly(row) {
+    for (const other of rows()) if (other !== row) setOpen(other, false);
+    setOpen(row, true);
+    field(row, "qty").focus();
+  }
+
+  // Same format as the ingredient_line filter: "2 lb beef chuck, cubed".
+  function updateLine(row) {
+    const value = (name) => field(row, name).value.trim();
+    const line = row.querySelector("[data-row-line]");
+    const text = [value("qty"), value("unit"), value("item")].filter(Boolean).join(" ");
+    line.textContent = value("item") ? (value("note") ? `${text}, ${value("note")}` : text) : "No ingredient name";
+    line.classList.toggle("empty", !value("item"));
+    row.querySelector("[data-row-section]").textContent = value("section");
+  }
+
+  function setUp(row) {
+    rowCount += 1;
+    const fields = row.querySelector("[data-row-fields]");
+    fields.id = `ing-fields-${rowCount}`;
+    row.querySelector("[data-row-summary]").setAttribute("aria-controls", fields.id);
+  }
+
+  // Phones: rows with a name close; a row without one needs attention, so stays open.
+  function layout() {
+    form.classList.toggle("compact", phone.matches);
+    for (const row of rows()) setOpen(row, !phone.matches || !field(row, "item").value.trim());
+  }
+
+  rows().forEach(setUp);
+  layout();
+  phone.addEventListener("change", layout);
+
+  function showUndo(row) {
+    const name = field(row, "item").value.trim();
+    undo.querySelector("[data-undo-text]").textContent = name ? `Removed ${name}.` : "Removed an ingredient.";
+    undo.hidden = false;
+    clearTimeout(undo._timer);
+    undo._timer = setTimeout(() => { undo.hidden = true; removed = null; }, 5000);
+  }
+
+  form.addEventListener("input", (event) => {
+    const row = event.target.closest("[data-ing-row]");
+    if (row) updateLine(row);
+  });
+
+  document.addEventListener("click", (event) => {
+    const summary = event.target.closest("[data-row-summary]");
+    if (summary) {
+      const row = summary.closest("[data-ing-row]");
+      if (row.classList.contains("open")) setOpen(row, false);
+      else openOnly(row);
+      return;
+    }
+    if (event.target.closest("[data-add-row]")) {
+      const row = form.querySelector("[data-row-template]").content.firstElementChild.cloneNode(true);
+      form.querySelector("[data-rows]").append(row);
+      setUp(row);
+      if (compact()) openOnly(row);
+      else field(row, "qty").focus();
+      return;
+    }
+    const remove = event.target.closest("[data-remove-row]");
+    if (remove) {
+      const row = remove.closest("[data-ing-row]");
+      // Detached rows aren't posted. Undo keeps only the latest one.
+      removed = { row, parent: row.parentElement, next: row.nextSibling };
+      row.remove();
+      showUndo(row);
+      return;
+    }
+    if (event.target.closest("[data-undo-button]") && removed) {
+      removed.parent.insertBefore(removed.row, removed.next);
+      removed = null;
+      undo.hidden = true;
+    }
+  });
+}
+
+initEditor();
 
 // --- Add: start a job and poll it ------------------------------------------------------
 function initAdd() {

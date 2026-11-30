@@ -320,6 +320,46 @@ legend {
 .remove svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
 .remove:hover { color: var(--danger); }
 
+/* One-line rows on phones (design 6.1.2). app.js adds .compact to the form below
+   640px; a closed row shows only its line. Without JS (or wider) every field shows,
+   and the fields' wrapper doesn't affect the grid. */
+.row-fields { display: contents; }
+.row-summary { display: none; }
+.compact .ing-row {
+  grid-template-areas: "summary summary summary summary" "qty unit item remove" "note note section section" "raw raw raw raw";
+}
+/* closed: just the line, plus "Originally: …" in an automatic row when there is one */
+.compact .ing-row:not(.open) { grid-template-areas: "summary summary summary summary"; }
+.compact .ing-row:not(.open) .raw { grid-area: auto; grid-column: 1 / -1; }
+.compact .ing-row:not(.open) .row-fields { display: none; }
+.compact .row-summary {
+  grid-area: summary;
+  display: flex; justify-content: space-between; align-items: center; gap: 0.75rem;
+  width: 100%; padding: 0 0.2rem;
+  border: 0; border-radius: var(--radius-s); background: none;
+  color: var(--ink); font-weight: 600; text-align: left;
+}
+.compact .row-summary:active { transform: none; }
+.compact .ing-row.open .row-summary { color: var(--accent); }
+.row-line { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.row-line.empty { color: var(--muted); font-style: italic; }
+.row-section {
+  flex: none; padding: 0.15rem 0.6rem; border-radius: 999px;
+  background: var(--surface-2); color: var(--muted); font-size: 0.8rem; font-weight: 600;
+}
+
+/* "Removed onion. Undo", floating above the tab bar */
+.undo {
+  position: fixed; z-index: 11; left: 50%; transform: translateX(-50%);
+  bottom: calc(var(--bottom-chrome) + 0.75rem);
+  width: min(100% - 2rem, 30rem);
+  display: flex; align-items: center; justify-content: space-between; gap: 1rem;
+  padding: 0.35rem 0.4rem 0.35rem 1rem;
+  background: var(--ink); color: var(--bg); border-radius: var(--radius-m);
+  box-shadow: 0 8px 30px rgb(0 0 0 / 0.25); font-weight: 600;
+}
+.undo button { border: 2px solid currentColor; border-radius: 999px; padding: 0 1rem; font-weight: 700; }
+
 /* --- Recipe view ------------------------------------------------------------------ */
 
 /* full-bleed hero photo, running up under the status bar */

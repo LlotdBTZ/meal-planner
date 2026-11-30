@@ -56,6 +56,18 @@ export class FakeElement {
     return this.all[selector] ?? (this.children[selector] ? [this.children[selector]] : []);
   }
   get parentElement() { return this.parent; }
+  get nextSibling() {
+    const siblings = this.parent?.childNodes ?? [];
+    return siblings[siblings.indexOf(this) + 1] ?? null;
+  }
+  insertBefore(node, ref) {
+    if (node.parent) node.parent.childNodes = node.parent.childNodes.filter((n) => n !== node);
+    node.parent = this;
+    const at = ref ? this.childNodes.indexOf(ref) : -1;
+    if (at < 0) this.childNodes.push(node);
+    else this.childNodes.splice(at, 0, node);
+    return node;
+  }
   addEventListener(type, fn) { (this.listeners[type] ||= []).push(fn); }
   focus() { this.focused = true; }
   select() { this.selected = true; }
@@ -79,6 +91,16 @@ export class FakeElement {
     const ev = { target: this, preventDefault() { this.defaultPrevented = true; }, ...event };
     return Promise.all((this.listeners[type] || []).map((fn) => fn(ev)));
   }
+}
+
+/** A MediaQueryList stand-in; call `.set(true)` to change it and notify listeners. */
+export function fakeMedia(matches) {
+  const listeners = [];
+  return {
+    matches,
+    addEventListener: (type, fn) => type === "change" && listeners.push(fn),
+    set(value) { this.matches = value; listeners.forEach((fn) => fn({ matches: value })); },
+  };
 }
 
 /**
@@ -112,7 +134,7 @@ export function loadApp({
   const app = vm.createContext({
     document,
     navigator,
-    window: { isSecureContext: true, confirm: () => true, location, ...window },
+    window: { isSecureContext: true, confirm: () => true, location, matchMedia: () => fakeMedia(false), ...window },
     location,
     fetch: fetch ?? (async () => { throw new Error("no network in tests"); }),
     FormData: class { constructor() { this.data = new Map(); } set(k, v) { this.data.set(k, v); } },
