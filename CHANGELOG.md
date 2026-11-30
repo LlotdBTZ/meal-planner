@@ -5,6 +5,12 @@ All notable changes to this project are noted here. Versions follow
 
 ## [Unreleased]
 
+### Added
+
+- Add page: a Paste button fills the box from the clipboard (needs the app's
+  `https://` address), and a label under the box says what the app will read
+  it as: TikTok video, Instagram post, YouTube video, Web page, or Recipe text.
+
 ## [0.7.0] - 2026-11-29
 
 ### Changed

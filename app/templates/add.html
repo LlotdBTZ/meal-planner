@@ -8,9 +8,18 @@
 </header>
 
 <form class="stack" data-add-form {% if autostart %}data-autostart{% endif %}>
-  <label for="source" class="eyebrow">Link or recipe text</label>
-  <textarea id="source" name="source" rows="4" required
+  <div class="source-head">
+    <label for="source" class="eyebrow">Link or recipe text</label>
+    {# Shown by app.js only where the clipboard can be read (HTTPS). #}
+    <button type="button" class="quiet paste" data-paste hidden>
+      <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="6" y="4" width="12" height="17" rx="2"/><path d="M9 4.5V3h6v1.5"/></svg>
+      Paste
+    </button>
+  </div>
+  <textarea id="source" name="source" rows="4" required aria-describedby="source-kind"
             placeholder="https://www.tiktok.com/@…">{{ source }}</textarea>
+  <p class="hint source-kind" id="source-kind" data-source-kind aria-live="polite"
+     data-link-kinds='{{ link_kinds|tojson }}'></p>
   <button type="submit" class="primary">Get recipe</button>
 </form>
 

@@ -1,4 +1,6 @@
+import html
 import json
+import re
 
 import pytest
 from fastapi.testclient import TestClient
@@ -301,6 +303,25 @@ def test_add_page(client):
     body = client.get("/add?url=https%3A%2F%2Fwww.tiktok.com%2Fx").text
     assert "data-autostart" in body
     assert "https://www.tiktok.com/x</textarea>" in body
+
+
+def test_add_page_paste_button_and_link_label(client):
+    body = client.get("/add").text
+    # JS reveals Paste only where the clipboard can be read (HTTPS)
+    assert re.search(r"<button[^>]*data-paste[^>]*hidden", body)
+    assert re.search(r'data-source-kind[^>]*aria-live="polite"', body)
+    kinds = re.search(r"data-link-kinds='([^']*)'", body)
+    assert kinds
+    parsed = json.loads(html.unescape(kinds.group(1)))
+    assert {"label": "TikTok video", "domains": ["tiktok.com"]} in parsed
+    assert {"label": "YouTube video", "domains": ["youtube.com", "youtu.be"]} in parsed
+
+
+def test_every_platform_has_a_link_label():
+    from app.extraction.platforms import platform_hosts
+    from app.routes.pages import LINK_LABELS
+
+    assert set(LINK_LABELS) == set(platform_hosts())
 
 
 def done_job(conn, draft):
