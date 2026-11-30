@@ -1,3 +1,5 @@
+import subprocess
+import sys
 from pathlib import Path
 
 import httpx2
@@ -5,6 +7,7 @@ import pytest
 from yt_dlp.utils import DownloadError
 
 from app.extraction.fetch import PostFetcher, PostMetadata, detect_platform, is_url
+from app.extraction.platforms import platform_hosts
 from app.extraction.schema import ExtractionError
 
 
@@ -36,6 +39,26 @@ def test_detect_platform(url, platform):
 )
 def test_is_url(text, expected):
     assert is_url(text) is expected
+
+
+def test_platform_hosts_match_detect_platform():
+    hosts = platform_hosts()
+    assert set(hosts) == {"tiktok", "instagram", "youtube"}
+    for platform, domains in hosts.items():
+        for domain in domains:
+            assert detect_platform(f"https://{domain}/x") == platform
+            assert detect_platform(f"https://www.{domain}/x") == platform
+
+
+def test_web_app_does_not_load_yt_dlp():
+    # yt-dlp is loaded only when the first job runs (main.py); pages must not import it
+    code = "import sys, app.main; sys.exit('yt_dlp' in sys.modules)"
+    assert subprocess.run([sys.executable, "-c", code], check=False).returncode == 0
+
+
+def test_platform_hosts_is_a_copy():
+    platform_hosts()["tiktok"].append("evil.example")
+    assert "evil.example" not in platform_hosts()["tiktok"]
 
 
 def test_caption_dedupes_title_and_description():

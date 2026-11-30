@@ -11,6 +11,7 @@ from app import jobs, recipes
 from app.auth import require_login, safe_next
 from app.deps import Db
 from app.editor import parse_editor_form, safe_thumbnail
+from app.extraction.platforms import platform_hosts
 from app.grocery import combine
 from app.listtext import to_notes_text
 from app.recipes import Recipe
@@ -120,11 +121,24 @@ def recipe_delete(request: Request, conn: Db, recipe_id: int) -> Response:
 # --- Add and review ----------------------------------------------------------
 
 
+# What the Add page's label calls a link to each platform (design 6.2.1). Other
+# links are "Web page"; anything that isn't a single link is "Recipe text".
+LINK_LABELS = {
+    "tiktok": "TikTok video",
+    "instagram": "Instagram post",
+    "youtube": "YouTube video",
+}
+
+
 @router.get("/add")
 def add(request: Request, conn: Db, url: str = "") -> Response:
-    return render(
-        request, conn, "add.html", {"source": url.strip(), "autostart": bool(url.strip())}
-    )
+    # The label reads fetch.py's domain list from the page, so it can't drift.
+    link_kinds = [
+        {"label": LINK_LABELS[platform], "domains": domains}
+        for platform, domains in platform_hosts().items()
+    ]
+    context = {"source": url.strip(), "autostart": bool(url.strip()), "link_kinds": link_kinds}
+    return render(request, conn, "add.html", context)
 
 
 @router.get("/review/{job_id}")

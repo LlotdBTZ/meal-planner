@@ -264,6 +264,11 @@ button:active, .button:active { transform: scale(0.98); }
 /* --- Add ------------------------------------------------------------------------- */
 
 .stack .eyebrow { margin: 0; }
+.source-head { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; }
+.paste { padding: 0 0.9rem; font-size: 0.95rem; border-radius: 999px; }
+.paste svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.source-kind { margin: -0.4rem 0 0; font-weight: 600; }
+.source-kind:empty { display: none; }
 .progress { display: grid; grid-template-columns: auto 1fr; gap: 0.25rem 0.75rem; align-items: center; margin-top: 1.5rem; }
 .progress p { margin: 0; }
 .progress [data-stage] { font-weight: 650; }

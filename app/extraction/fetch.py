@@ -7,37 +7,18 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlparse
 
 import httpx2
 import yt_dlp
 from yt_dlp.utils import DownloadError
 
+from app.extraction.platforms import SOCIAL_PLATFORMS, detect_platform, is_url
 from app.extraction.schema import ExtractionError
 
+__all__ = ["SOCIAL_PLATFORMS", "PostFetcher", "PostMetadata", "detect_platform", "is_url"]
+
 MAX_THUMBNAIL_BYTES = 5 * 1024 * 1024
-SOCIAL_PLATFORMS = {"tiktok", "instagram", "youtube"}
-
-_PLATFORM_HOSTS = {
-    "tiktok": ("tiktok.com",),
-    "instagram": ("instagram.com",),
-    "youtube": ("youtube.com", "youtu.be"),
-}
-
 _IMAGE_EXTENSIONS = {"image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp"}
-
-
-def detect_platform(url: str) -> str:
-    host = (urlparse(url).hostname or "").lower()
-    for platform, domains in _PLATFORM_HOSTS.items():
-        if any(host == d or host.endswith("." + d) for d in domains):
-            return platform
-    return "web"
-
-
-def is_url(text: str) -> bool:
-    parsed = urlparse(text.strip())
-    return parsed.scheme in ("http", "https") and bool(parsed.hostname) and " " not in text.strip()
 
 
 @dataclass

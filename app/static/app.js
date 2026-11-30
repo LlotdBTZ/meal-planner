@@ -198,7 +198,54 @@ function initAdd() {
   }
 
   form.addEventListener("submit", (event) => { event.preventDefault(); start(); });
+  initSourceHelpers(form);
   if (form.hasAttribute("data-autostart")) start();
+}
+
+// --- Add: Paste button and "what is this" label (design 6.2.1) ---------------------------
+// The label follows the server's rules in app/extraction/platforms.py: one http(s)
+// link with no spaces is a link (to a known platform or a web page); anything else
+// is recipe text. The platform domains come from the page, rendered from that module.
+function sourceKind(text, linkKinds) {
+  const trimmed = text.trim();
+  if (!trimmed) return "";
+  let url = null;
+  if (!trimmed.includes(" ")) {
+    try { url = new URL(trimmed); } catch { url = null; }
+  }
+  if (!url || !["http:", "https:"].includes(url.protocol) || !url.hostname) return "Recipe text";
+  const host = url.hostname.toLowerCase();
+  for (const kind of linkKinds) {
+    if (kind.domains.some((d) => host === d || host.endsWith(`.${d}`))) return kind.label;
+  }
+  return "Web page";
+}
+
+function initSourceHelpers(form) {
+  const box = form.querySelector("textarea[name=source]");
+  const label = form.querySelector("[data-source-kind]");
+  const paste = form.querySelector("[data-paste]");
+  let linkKinds = [];
+  try { linkKinds = JSON.parse(label.dataset.linkKinds); } catch { linkKinds = []; }
+
+  function update() {
+    const kind = sourceKind(box.value, linkKinds);
+    // Only touch the live region when the kind changes, so typing isn't re-announced.
+    if (label.textContent !== kind) label.textContent = kind;
+  }
+  box.addEventListener("input", update);
+  update();
+
+  // Reading the clipboard needs a secure context (HTTPS); otherwise long-press to paste.
+  if (!navigator.clipboard?.readText) return;
+  paste.hidden = false;
+  paste.addEventListener("click", async () => {
+    let text = "";
+    try { text = await navigator.clipboard.readText(); } catch { return; } // refused: nothing changes
+    if (!text.trim()) return;
+    box.value = text.trim();
+    update();
+  });
 }
 
 initAdd();
