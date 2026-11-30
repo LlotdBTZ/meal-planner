@@ -25,10 +25,12 @@ class FakeFetcher:
             url="u", platform="tiktok", description=caption, thumbnail_url=thumbnail
         )
         self.error = error
+        self.urls = []
         self.audio_dirs = []
         self.thumbnail_requests = []
 
     def get_metadata(self, url):
+        self.urls.append(url)
         if self.error:
             raise self.error
         return self.meta
@@ -83,6 +85,24 @@ def test_pasted_text(tmp_path):
 def test_pasted_text_without_recipe(tmp_path):
     with pytest.raises(ExtractionError, match="No recipe found in that text"):
         make(tmp_path, FakeExtractor(RecipeDraft(found_recipe=False))).run("hello")
+
+
+def test_share_text_fetches_the_link_inside(tmp_path):
+    # design 6.2.2: one social link in one short line of share text
+    fetcher, ex = FakeFetcher(), FakeExtractor(FOUND)
+    share = "Check out @chef's video! #birria https://vm.tiktok.com/ZMabc/ "
+    draft = make(tmp_path, ex, fetcher).run(share)
+    assert fetcher.urls == ["https://vm.tiktok.com/ZMabc/"]
+    assert (draft.source_url, draft.platform) == ("https://vm.tiktok.com/ZMabc/", "tiktok")
+    assert ex.inputs == ["1 lb shrimp"]  # the caption, not the share text
+
+
+def test_recipe_text_citing_a_link_is_still_text(tmp_path):
+    fetcher, ex = FakeFetcher(), FakeExtractor(FOUND)
+    text = "1 lb shrimp\n2 cloves garlic\nFrom https://www.tiktok.com/@chef/video/1"
+    make(tmp_path, ex, fetcher).run(text)
+    assert fetcher.urls == []
+    assert ex.inputs == [text]
 
 
 def test_empty_input(tmp_path):

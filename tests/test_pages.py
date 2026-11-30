@@ -327,6 +327,8 @@ def test_add_page_paste_button_and_link_label(client):
     assert '<button type="submit" class="primary">Get recipe</button>' in body
     assert body.count('type="submit"') == 1
     assert re.search(r'data-source-kind[^>]*aria-live="polite"', body)
+    # the share-text limit comes from platforms.py, like the domains (design 6.2.2)
+    assert 'data-share-text-max="200"' in body
     kinds = re.search(r"data-link-kinds='([^']*)'", body)
     assert kinds
     parsed = json.loads(html.unescape(kinds.group(1)))

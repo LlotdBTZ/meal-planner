@@ -10,12 +10,14 @@ const KINDS = [
   { label: "Instagram post", domains: ["instagram.com"] },
   { label: "YouTube video", domains: ["youtube.com", "youtu.be"] },
 ];
+const SHARE_TEXT_MAX = 200; // platforms.MAX_SHARE_TEXT, rendered as data-share-text-max
 
 /** The Add page's form, laid out like add.html: Paste is the form's first button. */
 function addPage({ navigator = {}, source = "", fetch } = {}) {
   const box = new FakeElement({ value: source });
   const label = new FakeElement();
   label.dataset.linkKinds = JSON.stringify(KINDS);
+  label.dataset.shareTextMax = String(SHARE_TEXT_MAX);
   const paste = new FakeElement({ hidden: true });
   const submit = new FakeElement({ attrs: { type: "submit" }, text: "Get recipe" });
   const form = new FakeElement({
@@ -51,7 +53,18 @@ const CASES = [
   ["https://www.seriouseats.com/birria", "Web page"],
   ["https://nottiktok.com/x", "Web page"],
   ["  https://x.com/a  ", "Web page"],
-  ["Check out this video! https://www.tiktok.com/t/abc", "Recipe text"],
+  // share text around one social link (design 6.2.2), same cases as test_shared_link
+  ["Check out this video! https://www.tiktok.com/t/abc", "TikTok video (link found in the text)"],
+  ["Check out @chef's video! #birria https://vm.tiktok.com/ZMabc/", "TikTok video (link found in the text)"],
+  ["https://www.instagram.com/reel/Cabc/?igsh=x1 so good", "Instagram post (link found in the text)"],
+  ["Watch this: https://youtu.be/abc.", "YouTube video (link found in the text)"],
+  ["(https://www.tiktok.com/@a/video/1)!", "TikTok video (link found in the text)"],
+  ["x".repeat(199) + " https://youtu.be/abc", "YouTube video (link found in the text)"],
+  ["x".repeat(201) + " https://youtu.be/abc", "Recipe text"],
+  ["1 lb shrimp\n2 cloves garlic\nhttps://www.tiktok.com/@chef/video/1", "Recipe text"],
+  ["Two: https://youtu.be/a https://youtu.be/b", "Recipe text"],
+  ["Birria! https://www.seriouseats.com/birria", "Recipe text"],
+  ["see ftp://tiktok.com/x", "Recipe text"],
   ["2 cups rice\n1 onion", "Recipe text"],
   ["ftp://x.com", "Recipe text"],
   ["tiktok.com/x", "Recipe text"],
@@ -62,7 +75,7 @@ const CASES = [
 for (const [text, expected] of CASES) {
   test(`sourceKind(${JSON.stringify(text)}) is ${JSON.stringify(expected)}`, () => {
     const { app } = loadApp();
-    assert.equal(app.sourceKind(text, KINDS), expected);
+    assert.equal(app.sourceKind(text, KINDS, SHARE_TEXT_MAX), expected);
   });
 }
 

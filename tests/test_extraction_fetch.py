@@ -7,7 +7,7 @@ import pytest
 from yt_dlp.utils import DownloadError
 
 from app.extraction.fetch import PostFetcher, PostMetadata, detect_platform, is_url
-from app.extraction.platforms import platform_hosts
+from app.extraction.platforms import platform_hosts, shared_link
 from app.extraction.schema import ExtractionError
 
 
@@ -39,6 +39,37 @@ def test_detect_platform(url, platform):
 )
 def test_is_url(text, expected):
     assert is_url(text) is expected
+
+
+@pytest.mark.parametrize(
+    "text, link",
+    [
+        # share text around one social link: the link (design 6.2.2)
+        (
+            "Check out @chef's video! #birria https://vm.tiktok.com/ZMabc/",
+            "https://vm.tiktok.com/ZMabc/",
+        ),
+        (
+            "https://www.instagram.com/reel/Cabc/?igsh=x1 so good",
+            "https://www.instagram.com/reel/Cabc/?igsh=x1",
+        ),
+        ("Watch this: https://youtu.be/abc.", "https://youtu.be/abc"),
+        ("(https://www.tiktok.com/@a/video/1)!", "https://www.tiktok.com/@a/video/1"),
+        ("  HTTPS://VM.TIKTOK.COM/ZMabc/ wow  ", "HTTPS://VM.TIKTOK.COM/ZMabc/"),
+        ("https://www.tiktok.com/@a/video/1", "https://www.tiktok.com/@a/video/1"),
+        ("x" * 199 + " https://youtu.be/abc", "https://youtu.be/abc"),
+        # everything else stays recipe text
+        ("x" * 201 + " https://youtu.be/abc", None),
+        ("1 lb shrimp\n2 cloves garlic\nhttps://www.tiktok.com/@chef/video/1", None),
+        ("Two: https://youtu.be/a https://youtu.be/b", None),
+        ("Birria! https://www.seriouseats.com/birria", None),
+        ("2 cups rice", None),
+        ("see ftp://tiktok.com/x", None),
+        ("", None),
+    ],
+)
+def test_shared_link(text, link):
+    assert shared_link(text) == link
 
 
 def test_platform_hosts_match_detect_platform():

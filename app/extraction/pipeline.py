@@ -16,6 +16,7 @@ import httpx2
 from app.config import Settings
 from app.extraction.fetch import SOCIAL_PLATFORMS, PostFetcher, detect_platform, is_url
 from app.extraction.llm import ClaudeExtractor, RecipeExtractor
+from app.extraction.platforms import shared_link
 from app.extraction.schema import ExtractionError, RecipeDraft
 from app.extraction.transcribe import OpenAITranscriber, Transcriber
 from app.extraction.web import fetch_page
@@ -46,6 +47,8 @@ class Pipeline:
         source = url_or_text.strip()
         if not source:
             raise ExtractionError("Paste a link or some recipe text first.")
+        # Share text around one social link is fetched as that link (design 6.2.2).
+        source = shared_link(source) or source
         if not is_url(source):
             on_stage("Reading your text…")
             return self._require_recipe(

@@ -7,6 +7,9 @@ All notable changes to this project are noted here. Versions follow
 
 ### Added
 
+- Add: share text around a TikTok, Instagram or YouTube link (like TikTok's "Check out
+  @chef's video! https://…") now fetches that link instead of failing as recipe text, and
+  the label says "link found in the text". Longer or multi-line text is still read as a recipe.
 - Checking or editing a recipe on a phone: each ingredient shows as one readable line
   ("2 lb beef chuck, cubed") with its store section; tap it to edit its fields. Rows without
   a name start open. Removing an ingredient can be undone for a few seconds.

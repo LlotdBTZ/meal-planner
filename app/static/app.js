@@ -329,21 +329,34 @@ function initAdd() {
 
 // --- Add: Paste button and "what is this" label (design 6.2.1) ---------------------------
 // The label follows the server's rules in app/extraction/platforms.py: one http(s)
-// link with no spaces is a link (to a known platform or a web page); anything else
-// is recipe text. The platform domains come from the page, rendered from that module.
-function sourceKind(text, linkKinds) {
+// link with no spaces is a link (to a known platform or a web page); one short line of
+// share text around one platform link is that link (shared_link, design 6.2.2);
+// anything else is recipe text. The platform domains and the share-text limit come
+// from the page, rendered from that module.
+function linkKind(text, linkKinds) {
+  let url = null;
+  try { url = new URL(text); } catch { return null; }
+  if (!["http:", "https:"].includes(url.protocol) || !url.hostname) return null;
+  const host = url.hostname.toLowerCase();
+  const kind = linkKinds.find((k) => k.domains.some((d) => host === d || host.endsWith(`.${d}`)));
+  return kind ? kind.label : "Web page";
+}
+
+function sourceKind(text, linkKinds, shareTextMax) {
   const trimmed = text.trim();
   if (!trimmed) return "";
-  let url = null;
   if (!trimmed.includes(" ")) {
-    try { url = new URL(trimmed); } catch { url = null; }
+    const kind = linkKind(trimmed, linkKinds);
+    if (kind) return kind;
   }
-  if (!url || !["http:", "https:"].includes(url.protocol) || !url.hostname) return "Recipe text";
-  const host = url.hostname.toLowerCase();
-  for (const kind of linkKinds) {
-    if (kind.domains.some((d) => host === d || host.endsWith(`.${d}`))) return kind.label;
+  const links = trimmed.includes("\n") ? [] : (trimmed.match(/https?:\/\/\S+/gi) || []);
+  if (links.length === 1) {
+    const link = links[0].replace(/[.,)!]+$/, "");
+    const rest = trimmed.replace(links[0], " ").trim();
+    const kind = rest.length <= shareTextMax ? linkKind(link, linkKinds) : null;
+    if (kind && kind !== "Web page") return `${kind} (link found in the text)`;
   }
-  return "Web page";
+  return "Recipe text";
 }
 
 function initSourceHelpers(form) {
@@ -352,9 +365,10 @@ function initSourceHelpers(form) {
   const paste = form.querySelector("[data-paste]");
   let linkKinds = [];
   try { linkKinds = JSON.parse(label.dataset.linkKinds); } catch { linkKinds = []; }
+  const shareTextMax = Number(label.dataset.shareTextMax) || 0;
 
   function update() {
-    const kind = sourceKind(box.value, linkKinds);
+    const kind = sourceKind(box.value, linkKinds, shareTextMax);
     // Only touch the live region when the kind changes, so typing isn't re-announced.
     if (label.textContent !== kind) label.textContent = kind;
   }

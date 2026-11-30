@@ -2,9 +2,15 @@
 
 from __future__ import annotations
 
+import re
 from urllib.parse import urlparse
 
 SOCIAL_PLATFORMS = {"tiktok", "instagram", "youtube"}
+
+# Share text: one line around one social link, e.g. TikTok's "Copy link" (design 6.2.2).
+MAX_SHARE_TEXT = 200
+_LINK = re.compile(r"https?://\S+", re.IGNORECASE)
+_TRAILING = ".,)!"
 
 _PLATFORM_HOSTS = {
     "tiktok": ("tiktok.com",),
@@ -29,3 +35,23 @@ def detect_platform(url: str) -> str:
 def is_url(text: str) -> bool:
     parsed = urlparse(text.strip())
     return parsed.scheme in ("http", "https") and bool(parsed.hostname) and " " not in text.strip()
+
+
+def shared_link(text: str) -> str | None:
+    """The social link inside short share text, or None if it should be read as text.
+
+    "Check out @chef's video! https://vm.tiktok.com/ZMabc/" -> the link. Only when the
+    text is one line, has exactly one http(s) link, the link is on a social platform,
+    and the rest is at most MAX_SHARE_TEXT characters (design 6.2.2).
+    """
+    text = text.strip()
+    if "\n" in text:
+        return None
+    links = _LINK.findall(text)
+    if len(links) != 1:
+        return None
+    link = links[0].rstrip(_TRAILING)
+    rest = text.replace(links[0], " ").strip()
+    if len(rest) > MAX_SHARE_TEXT or not is_url(link):
+        return None
+    return link if detect_platform(link) in SOCIAL_PLATFORMS else None
