@@ -2,12 +2,15 @@
 
 ## Start here next time
 
-- **Current state (2026-11-29):** v0.17.0 is tagged, released, and running on the Pi
-  (`/health` reports 0.17.0). `main` is green: 367 pytest (98% coverage), 94 JS tests,
-  ruff, mypy, CI, CodeQL, pip-audit, gitleaks. The UI-polish run (#64–#78) is finished:
-  page transitions, a smaller Delete button, and a day for each meal on This week.
-- **Next task:** check v0.16.0 and v0.17.0 on the iPhone (see P1 below). After that, no
-  plan task is open. Pick the next feature from the design doc with the owner.
+- **Current state (2026-11-29):** v0.17.2 is tagged, released, and running on the Pi
+  (`/health` reports 0.17.2; database at migration 3). `main` is green: 410 pytest (98%
+  coverage), 98 JS tests, ruff, mypy (now with `disallow_untyped_defs`), CI, CodeQL,
+  pip-audit, gitleaks. All ten findings from the whole-repo code review are fixed:
+  v0.17.1 (#81: amounts, double-saved reviews, download size, Add autostart) and
+  v0.17.2 (#83: notes, servings, expired login, Add polling, search encoding, type hints).
+- **Next task:** the three iPhone checks (P1 below), the Shortcut one first since
+  v0.17.1 changed when the Add page starts on its own. After that, no plan task is open.
+  Pick the next feature from the design doc with the owner.
 - **Blockers:** none.
 
 Priority: **P1** do next · **P2** soon · **P3** when convenient. `debt` marks a shortcut
@@ -43,5 +46,15 @@ or known weakness.
       Origin/`Sec-Fetch-Site` check if the app is ever reachable from outside.
 - [ ] **P3** Week starts on Monday. If Sunday-first is wanted, change the `DAYS` order
       and remap the stored 0–6 values with a new migration. This was a follow-up in #77.
+- [ ] **P3** `debt` The Add page's poll limits (30 errors in a row, 600 checks) are
+      written in both `app/static/app.js` and `tests/js/add.test.mjs`, because the
+      harness can't read `const`s from app.js. Change both together.
+- [ ] **P3** `fetch_page` doesn't refuse home-network or loopback addresses. Since v0.17.1
+      only the user can start a fetch, so this was left out on purpose (see
+      `docs/DECISIONS.md`, 2026-11-29 code-review fixes). Revisit if the app is ever
+      reachable from outside.
+- [ ] **P3** Local dev: this laptop's `.venv` is missing setuptools, so
+      `pip install --no-deps --no-build-isolation -e .` fails. Tests still run. Recreate
+      the venv with the setup command in CLAUDE.md to fix it.
 - [ ] **P3** Optional CI item from the hardening roadmap: tidy up zizmor's `pedantic`
       suggestions (7 low).
