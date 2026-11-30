@@ -156,14 +156,32 @@ def test_home_empty_state(client):
     assert 'href="/add"' in resp.text
 
 
+def _card(body, name):
+    """The opening <li> of a recipe card, found by its search name."""
+    pattern = rf'<li class="card[^"]*" data-recipe="\d+" data-search-name="{name}"[^>]*>'
+    match = re.search(pattern, body)
+    assert match, name
+    return match.group(0)
+
+
 def test_home_lists_recipes_and_searches(client, conn):
     make_recipe(conn, "Birria Tacos")
     make_recipe(conn, "Chicken Curry")
     body = client.get("/").text
-    assert "Birria Tacos" in body and "Chicken Curry" in body
+    assert "hidden" not in _card(body, "Birria Tacos") + _card(body, "Chicken Curry")
+    assert re.search(r"<div class=\"empty\" data-no-match hidden>", body)
+    assert "data-search-input" in body
+    # every card is on the page so typing can widen the search; non-matches are hidden
+    # (design 6.1), which is also how the search looks without JavaScript
     body = client.get("/?q=curry").text
-    assert "Chicken Curry" in body and "Birria Tacos" not in body
-    assert "No recipes match" in client.get("/?q=zzz").text
+    assert "hidden" not in _card(body, "Chicken Curry")
+    assert _card(body, "Birria Tacos").endswith(" hidden>")
+    assert ">Results</h2>" in body
+    assert re.search(r"<div class=\"empty\" data-no-match hidden>", body)
+    body = client.get("/?q=zzz").text
+    assert _card(body, "Birria Tacos").endswith(" hidden>")
+    assert re.search(r"<div class=\"empty\" data-no-match>", body), "the no-match message shows"
+    assert "No recipes match “zzz”" in body
 
 
 def test_home_escapes_names(client, conn):

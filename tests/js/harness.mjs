@@ -71,6 +71,7 @@ export class FakeElement {
   }
   addEventListener(type, fn) { (this.listeners[type] ||= []).push(fn); }
   focus() { this.focused = true; }
+  blur() { this.blurred = true; }
   select() { this.selected = true; }
   setSelectionRange() { this.selected = true; }
   remove() {
@@ -87,10 +88,10 @@ export class FakeElement {
       this.childNodes.push(node);
     }
   }
-  /** Run this element's own listeners for `type`; returns their promises. */
+  /** Run this element's own listeners for `type`; resolves to the event when they finish. */
   dispatch(type, event = {}) {
-    const ev = { target: this, preventDefault() { this.defaultPrevented = true; }, ...event };
-    return Promise.all((this.listeners[type] || []).map((fn) => fn(ev)));
+    const ev = { target: this, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; }, ...event };
+    return Promise.all((this.listeners[type] || []).map((fn) => fn(ev))).then(() => ev);
   }
 }
 

@@ -126,7 +126,9 @@ without grocery-store integration.
 └───────────────────────────────┘   └───────────────────────────────┘
 ```
 
-- **Recipes (home):** cards with thumbnail and name, searchable by name. Tap a
+- **Recipes (home):** cards with thumbnail and name. The search box filters
+  the cards by name as you type (any case), keeping the search in the address
+  so refresh and Back work; without JavaScript, Search loads `/?q=` as before. Tap a
   card's check to add/remove it from this week. Tap the card body to open the
   recipe (view, edit, delete, open original link).
 - **Add recipe:** paste a link, or paste raw text (caption, recipe from
