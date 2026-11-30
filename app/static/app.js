@@ -241,13 +241,14 @@ function setTicked(button, ticked) {
 function updateNotesText() {
   const area = document.querySelector("[data-notes-text]");
   if (!area) return;
+  // one block per section: its name, then "- item" lines; a blank line between sections
   const out = [];
   document.querySelectorAll(".aisle").forEach((aisle) => {
-    const lines = [...aisle.querySelectorAll('.check[aria-checked="false"] .line')].map((l) => l.textContent.trim());
-    if (lines.length) out.push(aisle.querySelector("h3").textContent.trim(), ...lines);
+    const lines = [...aisle.querySelectorAll('.check[aria-checked="false"] .line')].map((l) => `- ${l.textContent.trim()}`);
+    if (lines.length) out.push([aisle.querySelector("h3").textContent.trim(), ...lines].join("\n"));
   });
   // the plan only comes with a list: with everything ticked there's nothing to copy
-  area.value = out.length ? [area.dataset.plan, out.join("\n")].filter(Boolean).join("\n\n") : "";
+  area.value = out.length ? [area.dataset.plan, ...out].filter(Boolean).join("\n\n") : "";
 }
 
 // --- Confirm destructive actions --------------------------------------------------

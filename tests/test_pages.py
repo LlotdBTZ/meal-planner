@@ -573,13 +573,13 @@ def test_week_list_combines_and_ticks(client, conn):
     body = client.get("/week").text
     assert "1½ onion" in body
     assert "2 lb beef chuck" in body
-    assert "Produce\n1½ onion\nMeat &amp; Seafood\n2 lb beef chuck\nSpices\nsalt" in body
+    assert "Produce\n- 1½ onion\n\nMeat &amp; Seafood\n- 2 lb beef chuck\n\nSpices\n- salt" in body
 
     resp = client.post("/week/check", data={"item_key": "salt", "checked": "1"})
     assert resp.status_code == 303
     body = client.get("/week").text
     assert 'aria-checked="true"' in body
-    assert "Spices\nsalt" not in body  # ticked items aren't copied
+    assert "Spices\n- salt" not in body  # ticked items aren't copied
 
     client.post("/week/check", data={"item_key": "salt", "checked": ""})
     assert recipes.checked_items(conn) == set()
@@ -598,7 +598,7 @@ def test_week_shows_which_meals_need_each_item(client, conn):
     assert '<small class="line-from">Tacos, Soup</small>' in body  # onion: both meals
     assert '<small class="line-from">Tacos</small>' in body  # beef chuck: just Tacos
     # the copied list doesn't change
-    assert "Produce\n1½ onion\nMeat &amp; Seafood\n2 lb beef chuck" in body
+    assert "Produce\n- 1½ onion\n\nMeat &amp; Seafood\n- 2 lb beef chuck" in body
 
 
 def test_week_share_and_copy_buttons(client, conn):

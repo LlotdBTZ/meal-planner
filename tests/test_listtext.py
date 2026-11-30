@@ -18,25 +18,28 @@ LINES = [
 def test_format_matches_design():
     assert to_notes_text(LINES) == (
         "Produce\n"
-        "1½ onion\n"
-        "6 cloves garlic\n"
+        "- 1½ onion\n"
+        "- 6 cloves garlic\n"
+        "\n"
         "Meat & Seafood\n"
-        "2 lb beef chuck\n"
+        "- 2 lb beef chuck\n"
+        "\n"
         "Spices\n"
-        "salt\n"
+        "- salt\n"
+        "\n"
         "Other\n"
-        "1 mystery"
+        "- 1 mystery"
     )
 
 
 def test_checked_items_are_left_out_and_empty_sections_dropped():
     text = to_notes_text(LINES, checked={"beef chuck", "salt", "onion"})
-    assert text == "Produce\n6 cloves garlic\nOther\n1 mystery"
+    assert text == "Produce\n- 6 cloves garlic\n\nOther\n- 1 mystery"
 
 
 def test_lines_keep_their_order_within_a_section():
     lines = [line("b", "Produce", "1"), line("a", "Produce", "1")]
-    assert to_notes_text(lines) == "Produce\n1 b\n1 a"
+    assert to_notes_text(lines) == "Produce\n- 1 b\n- 1 a"
 
 
 def test_nothing_to_buy():
@@ -56,7 +59,7 @@ def test_no_plan_until_a_meal_has_a_day():
 
 def test_plan_goes_above_the_list():
     lines = [line("onion", "Produce", "1")]
-    assert to_notes_text(lines, plan="Mon: Tacos") == "Mon: Tacos\n\nProduce\n1 onion"
+    assert to_notes_text(lines, plan="Mon: Tacos") == "Mon: Tacos\n\nProduce\n- 1 onion"
     # Bug: everything ticked copied the plan alone, so "Nothing to copy" never showed.
     # The plan only comes with a list.
     assert to_notes_text(lines, {"onion"}, plan="Mon: Tacos") == ""
