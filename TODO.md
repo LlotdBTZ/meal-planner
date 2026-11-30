@@ -2,22 +2,20 @@
 
 ## Start here next time
 
-- **Current state (2026-11-29):** v0.17.4 is tagged, released, and running on the Pi
-  (`/health` reports 0.17.4; database at migration 3). `main` is green: 434 pytest (98%
-  coverage), 101 JS tests, ruff, mypy (`disallow_untyped_defs`), shellcheck, CI, CodeQL,
-  pip-audit, gitleaks. First code review: all ten findings fixed in v0.17.1 (#81) and
-  v0.17.2 (#83). Second code review: five fixed, in v0.17.3 (#86: edit Cancel, thumbnail
-  failures, Add login, pre-deploy backup copies) and v0.17.4 (#89: photos from unsaved
-  imports are deleted at startup once 7 days old). The other five (Cook Mode lock,
-  string ingredients, "-2", tap size, labels) are fixed on `main` but not released yet.
+- **Current state (2026-11-29):** v0.17.5 is tagged, released, and running on the Pi
+  (`/health` reports 0.17.5; database at migration 3). `main` is green: 441 pytest (98%
+  coverage), 103 JS tests, ruff, mypy (`disallow_untyped_defs`), shellcheck, CI, CodeQL,
+  pip-audit, gitleaks. Both whole-repo code reviews are fully fixed: the first in v0.17.1
+  (#81) and v0.17.2 (#83); the second in v0.17.3 (#86), v0.17.4 (#89, unused photos) and
+  v0.17.5 (#92: Cook Mode lock, string ingredients, "-2", tap size, ingredient labels).
 - **Pre-deploy backups:** since v0.17.3, `update.sh` keeps
   `backups/meal-planner-before-<tag>-<time>.db` (newest 3). The Pi has copies from before
-  v0.17.3 and v0.17.4. Both deploys happened between auto-deploy timer runs, so they look
-  to have been manual `sudo deploy/update.sh` runs from the Pi's checkout; the timer
-  hasn't made one yet (see P2 below).
+  v0.17.3, v0.17.4 and v0.17.5. All three deploys happened between auto-deploy timer runs,
+  so they look to have been manual `sudo deploy/update.sh` runs from the Pi's checkout;
+  the timer hasn't made one yet (see P2 below).
 - **Next task:** the three iPhone checks (P1 below), the Shortcut one first since
-  v0.17.1 changed when the Add page starts on its own. Then the P3 items, or pick the next
-  feature from the design doc with the owner.
+  v0.17.1 changed when the Add page starts on its own. Then pick the next feature from
+  the design doc with the owner, or the remaining P3 items.
 - **Blockers:** none.
 
 Priority: **P1** do next · **P2** soon · **P3** when convenient. `debt` marks a shortcut
@@ -36,8 +34,8 @@ or known weakness.
       `/add?url=` from another site should only fill in the box.
 - [ ] **P2** After the next release that the auto-deploy timer installs by itself (check
       `journalctl -u meal-planner-autodeploy.service` shows "Deploying"), confirm
-      `/var/lib/meal-planner/backups` gains a `meal-planner-before-<tag>-…` copy. v0.17.3
-      and v0.17.4 were deployed by hand, so the timer's path is untested on the Pi.
+      `/var/lib/meal-planner/backups` gains a `meal-planner-before-<tag>-…` copy. v0.17.3,
+      v0.17.4 and v0.17.5 were deployed by hand, so the timer's path is untested on the Pi.
 - [ ] **P3** `debt` The plan text ("Mon: Tacos") is built twice: by `plan_text()` in
       `app/listtext.py` and by `updatePlanText()` in `app/static/app.js`, so the page
       can update without a reload. A change to the format must be made in both places.
