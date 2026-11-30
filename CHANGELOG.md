@@ -5,6 +5,11 @@ All notable changes to this project are noted here. Versions follow
 
 ## [Unreleased]
 
+### Changed
+
+- Recipes: the search box filters the recipes as you type, instead of waiting for Search.
+  Widening a search brings recipes back, and the search stays in the address.
+
 ## [0.13.0] - 2026-11-30
 
 ### Changed

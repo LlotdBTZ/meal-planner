@@ -3,20 +3,23 @@
 {% block content %}
 <header class="page-head">
   <h1>What's for dinner?</h1>
-  {% if recipes or q %}
+  {% if recipes %}
   <form method="get" action="/" class="search" role="search">
     <label for="q" class="visually-hidden">Search recipes</label>
     <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L20 20"/></svg>
-    <input id="q" name="q" type="search" value="{{ q }}" placeholder="Search recipes" autocomplete="off">
+    <input id="q" name="q" type="search" value="{{ q }}" placeholder="Search recipes" autocomplete="off" data-search-input>
   </form>
+  <p class="visually-hidden" aria-live="polite" data-search-status></p>
   {% endif %}
 </header>
 
 {% if recipes %}
-<h2 class="eyebrow">{{ "Results" if q else "Your recipes" }}</h2>
+{# Every recipe is on the page so search can filter as you type (app.js); a search in
+   the address hides the others, which is also the whole search without JavaScript. #}
+<h2 class="eyebrow" data-results-head{% if q and not matches %} hidden{% endif %}>{{ "Results" if q else "Your recipes" }}</h2>
 <ul class="grid">
   {% for r in recipes %}
-  <li class="card{% if r.in_week %} in-week{% endif %}" data-recipe="{{ r.id }}">
+  <li class="card{% if r.in_week %} in-week{% endif %}" data-recipe="{{ r.id }}" data-search-name="{{ r.name }}"{% if q and r.id not in matches %} hidden{% endif %}>
     <a href="/recipe/{{ r.id }}" class="card-link">
       {% if r.thumbnail_path %}
       <img src="/thumbs/{{ r.thumbnail_path }}" alt="" loading="lazy">
@@ -40,10 +43,9 @@
   </li>
   {% endfor %}
 </ul>
-{% elif q %}
-<div class="empty">
+<div class="empty" data-no-match{% if not (q and not matches) %} hidden{% endif %}>
   <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L20 20"/></svg>
-  <h2>No recipes match “{{ q }}”</h2>
+  <h2 data-no-match-text>No recipes match “{{ q }}”</h2>
   <p><a href="/">Show all recipes</a></p>
 </div>
 {% else %}

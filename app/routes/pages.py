@@ -55,8 +55,12 @@ def _recipe_or_404(conn, recipe_id: int) -> Recipe:
 
 @router.get("/")
 def home(request: Request, conn: Db, q: str = "") -> Response:
-    items = recipes.list_recipes(conn, search=q)
-    return render(request, conn, "home.html", {"recipes": items, "q": q})
+    # All recipes go on the page (search filters them as you type); `matches` are the
+    # ones a search in the address keeps showing.
+    items = recipes.list_recipes(conn)
+    q = q.strip()
+    matches = {r.id for r in recipes.list_recipes(conn, search=q)} if q else set()
+    return render(request, conn, "home.html", {"recipes": items, "q": q, "matches": matches})
 
 
 @router.get("/thumbs/{name}")

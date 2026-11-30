@@ -63,6 +63,46 @@ document.addEventListener("submit", async (event) => {
   setWeekBadge(adding ? 1 : -1);
 });
 
+// --- Recipes: search as you type (design 6.1) ----------------------------------------
+// Every card is on the page; typing hides the ones whose name doesn't contain the search
+// (any case), like the server does for /?q=. The address keeps the search so refresh and
+// Back still work, and a hidden status line tells screen readers how many match.
+function initSearch() {
+  const input = document.querySelector("[data-search-input]");
+  if (!input) return;
+  const cards = [...document.querySelectorAll("[data-search-name]")];
+  const head = document.querySelector("[data-results-head]");
+  const none = document.querySelector("[data-no-match]");
+  const noneText = document.querySelector("[data-no-match-text]");
+  const status = document.querySelector("[data-search-status]");
+
+  function filter() {
+    const q = input.value.trim();
+    const needle = q.toLowerCase();
+    let shown = 0;
+    for (const card of cards) {
+      const hit = card.dataset.searchName.toLowerCase().includes(needle);
+      card.hidden = !hit;
+      if (hit) shown += 1;
+    }
+    head.textContent = q ? "Results" : "Your recipes";
+    head.hidden = shown === 0;
+    none.hidden = shown > 0;
+    noneText.textContent = `No recipes match “${q}”`;
+    status.textContent = !q ? "" : shown === 0 ? "No recipes" : `${shown} ${shown === 1 ? "recipe" : "recipes"}`;
+    window.history.replaceState(null, "", q ? `/?q=${encodeURIComponent(q)}` : "/");
+  }
+
+  input.addEventListener("input", filter);
+  input.form.addEventListener("submit", (event) => {
+    event.preventDefault(); // already filtered; no need to reload
+    filter();
+    input.blur(); // put the keyboard away
+  });
+}
+
+initSearch();
+
 // --- This week: tick items you already have ------------------------------------
 document.addEventListener("submit", async (event) => {
   const form = event.target;
