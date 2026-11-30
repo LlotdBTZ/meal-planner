@@ -219,6 +219,23 @@ def test_undo_snapshot_keeps_the_day(conn):
     assert recipes.week_days(conn) == {a: 3, b: None}
 
 
+def test_undo_puts_the_day_back_on_a_meal_re_added_since(conn):
+    # Bug: INSERT OR IGNORE skipped a meal re-added (in another tab) before Undo,
+    # so it stayed on no day.
+    a = recipes.create_recipe(conn, Recipe(name="A", ingredients=[]))
+    recipes.add_to_week(conn, a)
+    recipes.set_week_day(conn, a, 6)
+    snapshot = recipes.week_snapshot(conn, [a])
+    recipes.remove_from_week(conn, a)
+    recipes.add_to_week(conn, a)
+    recipes.restore_week(conn, snapshot["meals"], [], dict(snapshot["days"]))
+    assert recipes.week_days(conn) == {a: 6}
+    # but a day picked since isn't overwritten
+    recipes.set_week_day(conn, a, 1)
+    recipes.restore_week(conn, snapshot["meals"], [], dict(snapshot["days"]))
+    assert recipes.week_days(conn) == {a: 1}
+
+
 def test_week_added_order(conn):
     a = recipes.create_recipe(conn, Recipe(name="A", ingredients=[]))
     b = recipes.create_recipe(conn, Recipe(name="B", ingredients=[]))

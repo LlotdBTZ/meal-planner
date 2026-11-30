@@ -305,6 +305,11 @@ def restore_week(
                 " SELECT id, ?, ? FROM recipes WHERE id = ?",
                 (added_at, days.get(recipe_id), recipe_id),
             )
+            if recipe_id in days:  # re-added since (another tab): give it its day back
+                conn.execute(
+                    "UPDATE week_selection SET day = ? WHERE recipe_id = ? AND day IS NULL",
+                    (days[recipe_id], recipe_id),
+                )
         for key in checked:
             set_checked(conn, key, True)
 

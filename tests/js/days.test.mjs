@@ -189,6 +189,35 @@ test("an older save failing doesn't undo a newer pick", async () => {
   assert.equal(soup.select.value, "");
 });
 
+// Bug: rolling back a failed save focused the picker, up to 8s later, wherever the
+// user had moved on to.
+test("putting a meal back after a failed save doesn't steal focus", async () => {
+  const { fetch, calls } = controlledFetch();
+  const { pick, soup, flush } = weekPage(fetch);
+  pick(soup, "2");
+  await flush();
+  soup.select.focused = false; // the user moved on
+  calls[0].reject(new TypeError("Load failed"));
+  await flush();
+  assert.equal(soup.select.value, "");
+  assert.equal(soup.select.focused, false);
+});
+
+// Bug: one error inside a save broke that meal's queue, so later picks moved the row
+// but were never sent.
+test("an error inside one save doesn't stop later saves", async () => {
+  const { fetch, calls } = controlledFetch();
+  const { pick, soup, toast, flush } = weekPage(fetch);
+  Object.defineProperty(toast, "textContent", { set() { throw new Error("boom"); }, get() { return ""; } });
+  pick(soup, "2");
+  await flush();
+  calls[0].reject(new TypeError("Load failed")); // saveFailed -> showToast throws
+  await flush();
+  pick(soup, "4");
+  await flush();
+  assert.deepEqual(calls.map((c) => c.day), ["2", "4"]);
+});
+
 test("picks made together send only the last one", async () => {
   const { fetch, calls } = controlledFetch();
   const { pick, soup, flush } = weekPage(fetch);

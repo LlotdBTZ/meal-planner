@@ -184,8 +184,10 @@ without grocery-store integration.
   (Wi-Fi, or "refresh the page" if the meal left this week elsewhere). Without
   JavaScript, a **Set** button beside the picker submits it (app.js hides it),
   and a day that can't be set shows a plain message at the top. Undo puts a
-  meal back on its day; its token keeps days in their own key, so the previous
-  release can still read it after a rollback. The grocery list is still one list for the
+  meal back on its day (also if it was re-added with no day in the meantime);
+  its token keeps days in their own key, so the previous release can still read
+  it after a rollback. Picking days never changes the grocery list: it's
+  combined in the order meals were added. The grocery list is still one list for the
   whole week.
 
 #### 6.1.1 Cook Mode (recipe page)

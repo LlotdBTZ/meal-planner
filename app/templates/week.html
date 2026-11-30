@@ -16,7 +16,7 @@
 {% elif undo_failed %}
 <div class="notice" role="status">Too late to undo that.</div>
 {% elif day_failed %}
-<div class="notice" role="status">Couldn't set that day. The meal may have been taken off this week.</div>
+<div class="notice" role="status">{{ day_failed }}</div>
 {% endif %}
 
 {% if meals %}
@@ -48,7 +48,7 @@
         {% endfor %}
       </select>
       {# Without app.js this button saves the day; app.js hides it and saves on change. #}
-      <button type="submit" class="quiet" data-day-set>Set</button>
+      <button type="submit" class="quiet" data-day-set aria-label="Set day for {{ m.name }}">Set</button>
     </form>
     <form method="post" action="/week/remove/{{ m.id }}?next=/week">
       <button type="submit" class="remove" aria-label="Remove {{ m.name }} from this week">

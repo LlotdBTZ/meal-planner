@@ -144,11 +144,15 @@ document.addEventListener("change", (event) => {
   const meal = form.closest("li");
   const day = select.value;
   const pick = (select._picks = (select._picks ?? 0) + 1);
-  moveMeal(meal, select, day);
+  moveMeal(meal, day);
+  select.focus(); // moving the row can drop focus; keep it on the picker
   // One save at a time per meal, in the order picked, so they can't land out of order
-  // (arrow keys on a desktop select fire a change per step).
-  select._saving = (select._saving ?? Promise.resolve()).then(() => saveDay(form, select, meal, day, pick));
-  return select._saving;
+  // (arrow keys on a desktop select fire a change per step). An error in one save
+  // mustn't stop the ones after it.
+  select._saving = (select._saving ?? Promise.resolve())
+    .catch(() => {})
+    .then(() => saveDay(form, select, meal, day, pick));
+  return select._saving.catch((error) => console.error(error));
 });
 
 async function saveDay(form, select, meal, day, pick) {
@@ -166,7 +170,7 @@ async function saveDay(form, select, meal, day, pick) {
   } catch (error) {
     if (!latest()) return; // a newer pick is on its way; it decides where the meal ends up
     select.value = select.dataset.saved;
-    moveMeal(meal, select, select.dataset.saved);
+    moveMeal(meal, select.dataset.saved); // no focus: the user may have moved on
     if (error.status >= 400 && error.status < 500) {
       showToast("Couldn't set that day. Refresh the page to see this week."); // e.g. taken off this week elsewhere
     } else {
@@ -177,8 +181,8 @@ async function saveDay(form, select, meal, day, pick) {
 
 // Move a meal's row into the group for `day` ("" = no day yet), in its place by the
 // order meals were added (data-rank, as the server sorts them), show that group, hide
-// the one it left if that's now empty, and keep focus on the day picker.
-function moveMeal(meal, select, day) {
+// the one it left if that's now empty.
+function moveMeal(meal, day) {
   const from = meal.closest("[data-day-group]");
   const to = document.querySelector(`[data-day-group="${day}"]`);
   if (!to || to === from) return;
@@ -188,7 +192,6 @@ function moveMeal(meal, select, day) {
   list.insertBefore(meal, next ?? null);
   to.hidden = false;
   from.hidden = !from.querySelector("ul").lastElementChild;
-  select.focus();
   updatePlanText();
 }
 

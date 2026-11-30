@@ -779,7 +779,10 @@ def test_week_groups_meals_by_day(client, conn):
     assert '<option value="2" selected>Wed</option>' in body
     # Bug: the Set button was in <noscript>, so if app.js failed to run there was no
     # way to save a day. It's always there; app.js hides it.
-    assert body.count('<button type="submit" class="quiet" data-day-set>Set</button>') == 3
+    # named per meal for screen readers, like Remove
+    set_tacos = '<button type="submit" class="quiet" data-day-set aria-label="Set day for Tacos">'
+    assert set_tacos in body
+    assert body.count("data-day-set ") == 3
     assert "<noscript>" not in body
     # each row says where it sorts within a day (order added), so app.js can place it
     assert re.search(rf'<li data-rank="0">\s*<a href="/recipe/{tacos}"', body)
@@ -816,12 +819,33 @@ def test_set_day_rejects_bad_input(client, conn):
 def test_set_day_failure_without_js_is_a_plain_message(client, conn):
     # Bug: without JS, a meal removed in another tab showed the raw JSON error.
     tacos = make_recipe(conn, "Tacos")
-    for data in ({"day": "1"}, {"day": "Monday"}):
-        resp = client.post(f"/week/day/{tacos}?next=/week", data=data)
-        assert resp.status_code == 303 and resp.headers["location"] == "/week?day_failed=1"
+    resp = client.post(f"/week/day/{tacos}?next=/week", data={"day": "1"})
+    assert resp.status_code == 303 and resp.headers["location"] == "/week?day_failed=gone"
     recipes.add_to_week(conn, tacos)
-    body = client.get("/week?day_failed=1").text
+    body = html.unescape(client.get("/week?day_failed=gone").text)
     assert "Couldn't set that day. The meal may have been taken off this week." in body
+    # Bug: a bad day value said the meal had been taken off, though it's right there.
+    resp = client.post(f"/week/day/{tacos}?next=/week", data={"day": "Monday"})
+    assert resp.headers["location"] == "/week?day_failed=bad"
+    body = html.unescape(client.get("/week?day_failed=bad").text)
+    assert "Couldn't set that day. Pick one from the list and try again." in body
+    assert "taken off" not in body
+
+
+def test_days_dont_change_the_grocery_list(client, conn):
+    # Bug: the list was combined in day order, so picking a day reordered which meals
+    # need each item ("Soup, Tacos"), which app.js can't show until a reload.
+    tacos = make_recipe(conn, "Tacos")
+    soup = recipes.create_recipe(
+        conn, Recipe(name="Soup", ingredients=[Ingredient(item="onion", quantity=1)])
+    )
+    recipes.add_to_week(conn, tacos)
+    recipes.add_to_week(conn, soup)
+    before = client.get("/week").text.split('class="week-list"')[1]
+    recipes.set_week_day(conn, soup, 0)
+    after = client.get("/week").text.split('class="week-list"')[1]
+    assert '<small class="line-from">Tacos, Soup</small>' in after
+    assert before.split("<textarea")[0] == after.split("<textarea")[0]
 
 
 def test_undo_puts_a_meal_back_on_its_day(client, conn):

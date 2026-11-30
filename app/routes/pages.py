@@ -266,7 +266,13 @@ def week(
         undo_notice["token"] = undo
     meals = recipes.week_recipes(conn)  # in week order: by day, then no day yet
     days = recipes.week_days(conn)
-    lines = combine_meals(meals)
+    added = recipes.week_added_order(conn)
+    # where each meal sorts within its day, so app.js can put a moved meal in its place
+    rank = {rid: i for i, rid in enumerate(added)}
+    # The list is combined in the order meals were added, so picking a day (which
+    # app.js does without a reload) never changes it.
+    by_id = {m.id: m for m in meals}
+    lines = combine_meals([by_id[rid] for rid in added if rid in by_id])
     checked = recipes.checked_items(conn)
     sections: dict[str, list] = {}
     for line in lines:
@@ -276,13 +282,10 @@ def week(
         {"key": str(i), "name": name, "short": name[:3], "meals": []}
         for i, name in enumerate(recipes.DAYS)
     ] + [{"key": "", "name": "No day yet", "short": "No day", "meals": []}]
-    by_id = {m.id: m for m in meals}
     planned = [(by_id[rid], day) for rid, day in days.items() if rid in by_id]
     for m, day in planned:
         day_groups[len(recipes.DAYS) if day is None else day]["meals"].append((m, day))
     plan = plan_text((m.name, day) for m, day in planned)
-    # where each meal sorts within its day, so app.js can put a moved meal in its place
-    rank = {rid: i for i, rid in enumerate(recipes.week_added_order(conn))}
     return render(
         request,
         conn,
@@ -300,7 +303,7 @@ def week(
             "show_sources": len(meals) > 1,
             "undo": undo_notice,
             "undo_failed": bool(undo_failed),
-            "day_failed": bool(day_failed),
+            "day_failed": DAY_FAILED.get(day_failed, ""),
         },
     )
 
@@ -310,6 +313,13 @@ def week_add(request: Request, conn: Db, recipe_id: int) -> Response:
     if not recipes.add_to_week(conn, recipe_id):
         raise HTTPException(status_code=404, detail="Recipe not found")
     return back(request)
+
+
+# Shown on This week (without JS) when a day couldn't be set.
+DAY_FAILED = {
+    "gone": "Couldn't set that day. The meal may have been taken off this week.",
+    "bad": "Couldn't set that day. Pick one from the list and try again.",
+}
 
 
 @router.post("/week/day/{recipe_id}")
@@ -326,7 +336,7 @@ def week_day(request: Request, conn: Db, recipe_id: int, day: str = Form("")) ->
         return back(request, "/week")
     if _is_fetch(request):
         return Response(status_code=status)
-    return RedirectResponse("/week?day_failed=1", 303)
+    return RedirectResponse(f"/week?day_failed={'gone' if status == 404 else 'bad'}", 303)
 
 
 @router.post("/week/remove/{recipe_id}")
