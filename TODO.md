@@ -2,9 +2,10 @@
 
 ## Start here next time
 
-- **Current state (2026-11-30):** v0.17.5 is running on the Pi (database at migration 3).
-  The v0.18.0 release PR (#96) is merged but **not tagged yet**: tag `v0.18.0` on `main`
-  to deploy it, then check `/health` reports 0.18.0. v0.18.0 has one change, #95: the
+- **Current state (2026-11-30):** v0.18.0 is tagged (on #96's commit `a7b9132`) and its
+  GitHub Release is published; the Pi's auto-deploy timer should install it within about
+  15 minutes. **Not yet confirmed on the Pi:** check `/health` reports 0.18.0 (database
+  stays at migration 3). v0.18.0 has one change, #95: the
   copied/shared list bullets each item with "- " and puts a blank line between sections
   (design 6.6). `main` is green: 441 pytest (98% coverage), 104 JS tests, ruff, mypy
   (`disallow_untyped_defs`), shellcheck, CI, CodeQL, pip-audit, gitleaks. Both whole-repo
@@ -14,7 +15,9 @@
   v0.17.3, v0.17.4 and v0.17.5. All three deploys happened between auto-deploy timer runs,
   so they look to have been manual `sudo deploy/update.sh` runs from the Pi's checkout;
   the timer hasn't made one yet (see P2 below).
-- **Next task:** tag and deploy v0.18.0. Then the iPhone checks (P1 below), the
+- **Next task:** confirm v0.18.0 is live (`/health`). If the timer installed it rather
+  than a manual `update.sh`, this is also the chance to close the P2 backup check below.
+  Then the iPhone checks (P1 below), the
   Shortcut one first since v0.17.1 changed when the Add page starts on its own. Then
   pick the next feature from the design doc with the owner, or the remaining P3 items.
 - **Blockers:** none.
