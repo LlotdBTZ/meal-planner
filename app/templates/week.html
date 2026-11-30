@@ -26,7 +26,7 @@
   <li>
     <a href="/recipe/{{ m.id }}">
       {% if m.thumbnail_path %}
-      <img src="/thumbs/{{ m.thumbnail_path }}" alt="" loading="lazy">
+      <img src="/thumbs/{{ m.thumbnail_path }}" alt="" loading="lazy" style="view-transition-name: photo-{{ m.id }}">
       {% else %}
       <span class="meal-blank" aria-hidden="true">{{ m.name[:1] }}</span>
       {% endif %}

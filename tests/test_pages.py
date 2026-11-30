@@ -637,6 +637,30 @@ def test_pages_link_versioned_assets(client):
         assert '/static/style.css"' not in body and '/static/app.js"' not in body, path
 
 
+def test_pages_animate_between_each_other_unless_reduced_motion():
+    # design 6.10: cross-document view transitions, off with Reduce Motion
+    css = (STATIC_DIR / "style.css").read_text()
+    block = re.search(r"@media \(prefers-reduced-motion: no-preference\) \{(.*?)\n\}", css, re.S)
+    assert block and "@view-transition { navigation: auto; }" in block.group(1)
+    assert "@view-transition" not in css.replace(block.group(0), "")
+    assert re.search(r"\.tabs \{[^}]*view-transition-name: tab-bar;", css)
+
+
+def test_a_recipe_photo_glides_from_its_card(client, conn):
+    rid = make_recipe(conn, "Tacos", thumb=THUMB)
+    recipes.add_to_week(conn, rid)
+    name = f'style="view-transition-name: photo-{rid}"'
+    home = client.get("/").text
+    assert re.search(rf'<img src="/thumbs/{THUMB}" alt="" loading="lazy" {name}>', home)
+    assert re.search(
+        rf'<img src="/thumbs/{THUMB}" alt="" loading="lazy" {name}>', client.get("/week").text
+    )
+    assert (
+        f'<img class="recipe-photo" src="/thumbs/{THUMB}" alt="" {name}>'
+        in client.get(f"/recipe/{rid}").text
+    )
+
+
 def test_phone_tab_labels_are_readable():
     # The phone tab bar's labels were 0.72rem (about 11.5px): too small to read easily.
     css = (STATIC_DIR / "style.css").read_text()

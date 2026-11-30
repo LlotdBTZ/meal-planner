@@ -528,6 +528,15 @@ legend {
 .bar-buttons { display: flex; gap: 0.75rem; }
 .bar-buttons button { flex: 1; min-height: 54px; font-size: 1.1rem; }
 
+/* Page transitions (design 6.10): pages cross-fade, and a recipe's photo glides between
+   its card (or This week thumbnail) and the recipe page, matched by view-transition-name
+   photo-<id> set in the templates. The tab bar keeps its own name so it stays put.
+   Browsers without cross-document view transitions (before Safari 18.2) just navigate. */
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition { navigation: auto; }
+}
+.tabs { view-transition-name: tab-bar; }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation-duration: 0.01ms !important; }
 }

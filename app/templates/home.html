@@ -22,7 +22,7 @@
   <li class="card{% if r.in_week %} in-week{% endif %}" data-recipe="{{ r.id }}" data-search-name="{{ r.name }}"{% if q and r.id not in matches %} hidden{% endif %}>
     <a href="/recipe/{{ r.id }}" class="card-link">
       {% if r.thumbnail_path %}
-      <img src="/thumbs/{{ r.thumbnail_path }}" alt="" loading="lazy">
+      <img src="/thumbs/{{ r.thumbnail_path }}" alt="" loading="lazy" style="view-transition-name: photo-{{ r.id }}">
       {% else %}
       <span class="card-blank" aria-hidden="true">{{ r.name[:1] }}</span>
       {% endif %}

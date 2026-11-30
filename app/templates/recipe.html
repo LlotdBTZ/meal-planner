@@ -3,7 +3,7 @@
 {% block content %}
 <article class="recipe{% if in_week %} in-week{% endif %}{% if recipe.thumbnail_path %} has-photo{% endif %}" data-cook-area>
   {% if recipe.thumbnail_path %}
-  <img class="recipe-photo" src="/thumbs/{{ recipe.thumbnail_path }}" alt="">
+  <img class="recipe-photo" src="/thumbs/{{ recipe.thumbnail_path }}" alt="" style="view-transition-name: photo-{{ recipe.id }}">
   {% endif %}
   <div class="recipe-main">
   <header class="page-head">
