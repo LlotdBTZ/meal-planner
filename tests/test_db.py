@@ -45,3 +45,20 @@ def test_failed_migration_rolls_back(tmp_path, monkeypatch):
     names = {r["name"] for r in conn.execute("SELECT name FROM sqlite_master")}
     assert "x" not in names
     assert conn.execute("PRAGMA user_version").fetchone()[0] == len(db.MIGRATIONS) - 1
+
+
+def test_week_day_migration_keeps_existing_meals(tmp_path):
+    # Additive: meals picked before the upgrade stay, with no day yet, and the
+    # previous release's insert (no day column) still works after it.
+    conn = db.connect(tmp_path / "t.db")
+    conn.executescript(f"BEGIN;\n{db.MIGRATIONS[0]}\n;PRAGMA user_version = 1;\nCOMMIT;")
+    conn.execute(
+        "INSERT INTO recipes (id, name, created_at, updated_at) VALUES (1, 'Tacos', 'x', 'x')"
+    )
+    conn.execute("INSERT INTO week_selection (recipe_id, added_at) VALUES (1, 'x')")
+    db.migrate(conn)
+    assert [tuple(r) for r in conn.execute("SELECT recipe_id, day FROM week_selection")] == [
+        (1, None)
+    ]
+    conn.execute("DELETE FROM week_selection")
+    conn.execute("INSERT INTO week_selection (recipe_id, added_at) VALUES (1, 'x')")

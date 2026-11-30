@@ -118,13 +118,69 @@ document.addEventListener("submit", async (event) => {
     await post(form, data);
   } catch (error) {
     setTicked(button, !ticking);
-    if (error.loggedOut) {
-      window.location.href = `/login?next=${encodeURIComponent(location.pathname + location.search)}`;
-    } else {
-      showToast("Couldn't save that. Check your Wi-Fi and try again.");
-    }
+    saveFailed(error);
   }
 });
+
+// After a save that didn't happen: log in again if the login expired, else say so.
+function saveFailed(error) {
+  if (error.loggedOut) {
+    window.location.href = `/login?next=${encodeURIComponent(location.pathname + location.search)}`;
+  } else {
+    showToast("Couldn't save that. Check your Wi-Fi and try again.");
+  }
+}
+
+// --- This week: pick a day for each meal (design 6.1) ----------------------------
+// The day saves as soon as it's picked (no Set button, no reload), and the meal moves
+// under that day's heading. If the save fails, the meal goes back where it was.
+document.addEventListener("change", async (event) => {
+  const select = event.target;
+  const form = select.closest?.("[data-day]");
+  if (!form) return;
+  const meal = form.closest("li");
+  const was = select.dataset.saved;
+  const day = select.value;
+  moveMeal(meal, select, day);
+  try {
+    await post(form);
+    select.dataset.saved = day;
+  } catch (error) {
+    select.value = was;
+    moveMeal(meal, select, was);
+    saveFailed(error);
+  }
+});
+
+// Move a meal's row into the group for `day` ("" = no day yet), show that group, hide
+// the one it left if that's now empty, and keep focus on the day picker.
+function moveMeal(meal, select, day) {
+  const from = meal.closest("[data-day-group]");
+  const to = document.querySelector(`[data-day-group="${day}"]`);
+  if (!to || to === from) return;
+  to.querySelector("ul").append(meal);
+  to.hidden = false;
+  from.hidden = !from.querySelector("ul").lastElementChild;
+  select.focus();
+  updatePlanText();
+}
+
+// The plan above the copied list ("Mon: Tacos"), rebuilt from the page like the list
+// itself; empty until a meal has a day. Matches app/listtext.py plan_text().
+function updatePlanText() {
+  const area = document.querySelector("[data-notes-text]");
+  if (!area) return;
+  const out = [];
+  let anyDay = false;
+  document.querySelectorAll("[data-day-group]").forEach((group) => {
+    const names = [...group.querySelectorAll(".meal-name")].map((n) => n.textContent.trim());
+    if (!names.length) return;
+    if (group.dataset.dayGroup !== "") anyDay = true;
+    out.push(`${group.dataset.short}: ${names.join(", ")}`);
+  });
+  area.dataset.plan = anyDay ? out.join("\n") : "";
+  updateNotesText();
+}
 
 function setTicked(button, ticked) {
   button.setAttribute("aria-checked", String(ticked));
@@ -140,7 +196,7 @@ function updateNotesText() {
     const lines = [...aisle.querySelectorAll('.check[aria-checked="false"] .line')].map((l) => l.textContent.trim());
     if (lines.length) out.push(aisle.querySelector("h3").textContent.trim(), ...lines);
   });
-  area.value = out.join("\n");
+  area.value = [area.dataset.plan, out.join("\n")].filter(Boolean).join("\n\n");
 }
 
 // --- Confirm destructive actions --------------------------------------------------

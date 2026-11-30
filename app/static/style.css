@@ -501,6 +501,14 @@ legend {
 .meal-blank { display: grid; place-items: center; color: var(--muted); font-weight: 800; }
 .meals form { margin: 0; }
 .meals .remove { margin-right: -0.6rem; }
+.meals a { min-width: 0; }
+.meal-name { overflow-wrap: anywhere; }
+.day-head { margin: 1.25rem 0 0.1rem; }
+.meal-day { display: flex; gap: 0.4rem; margin-left: 0.5rem; }
+.meal-day select {
+  width: auto; padding: 0.4rem 0.6rem;
+  background: var(--surface-2); border-color: transparent;
+}
 
 .list-head { margin-top: 2.25rem; }
 .aisle .eyebrow { margin-top: 1.5rem; }

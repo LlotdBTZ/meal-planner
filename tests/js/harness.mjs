@@ -10,8 +10,9 @@ const APP_JS = readFileSync(new URL("../../app/static/app.js", import.meta.url),
 /** A stand-in for a DOM element: just the parts app.js uses. */
 export class FakeElement {
   constructor({
-    selectors = [], attrs = {}, value = "", text = "", hidden = false, children = {}, all = {}, nodes = [],
+    tag = "", selectors = [], attrs = {}, value = "", text = "", hidden = false, children = {}, all = {}, nodes = [],
   } = {}) {
+    this.tag = tag; // e.g. "li", so matches("li") and closest("li") work
     this.selectors = selectors; // extra selectors matches() answers true for ([attr] and .class work anyway)
     this.attrs = { ...attrs };
     this.value = value;
@@ -45,7 +46,7 @@ export class FakeElement {
   removeAttribute(name) { delete this.attrs[name]; }
   hasAttribute(name) { return name in this.attrs; }
   matches(selector) {
-    if (this.selectors.includes(selector)) return true;
+    if (this.selectors.includes(selector) || (this.tag && selector === this.tag)) return true;
     const attr = /^\[([\w-]+)\]$/.exec(selector);
     if (attr) return this.hasAttribute(attr[1]);
     return selector.startsWith(".") && this.classList.contains(selector.slice(1));

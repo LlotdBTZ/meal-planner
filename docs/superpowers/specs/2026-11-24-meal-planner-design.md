@@ -13,6 +13,10 @@ removing a row can be undone.
 Revised 2026-11-30 (approved in #54): a TikTok/Instagram/YouTube
 link inside short share text ("Check out this video! https://…") is fetched
 as that link (6.2.1, 6.2.2).
+Revised 2026-11-29 (approved by owner 2026-11-29): each meal on This week can be
+put on a day of the week, and the copied list starts with that plan (2, 6.1, 6.3,
+6.6). The by-day calendar is no longer a non-goal; anything beyond one day per
+meal in this week still is.
 
 ## 1. Intent
 
@@ -54,7 +58,9 @@ without grocery-store integration.
   keeps its steps as they were.
 - A native iOS app or App Store listing.
 - Nutrition, cost estimates, or a pantry inventory.
-- Meal calendar by day. The plan is "this week's meals," not Monday/Tuesday slots.
+- A meal calendar beyond this week. Each chosen meal can go on one day of this
+  week (6.1), but there are no dates, past or future weeks, meal slots
+  (breakfast/lunch/dinner), or the same meal on two days.
 
 **Anti-goals (failure even if it "works")**
 - Saving ingredients the user didn't see. Every extracted recipe goes through
@@ -168,6 +174,14 @@ without grocery-store integration.
   a clear). The token behind Undo is signed and short-lived, so it works
   without JavaScript and needs no new data. Removing from Recipes has no Undo:
   tapping the + again is the undo there.
+  **Days:** each meal has a small day picker (No day, Mon … Sun). The meals
+  are grouped under day headings, Monday first, with "No day yet" last; days
+  with no meals aren't shown. Meals added from Recipes start with no day.
+  With JavaScript the day saves as soon as it's picked and the meal moves under
+  its new heading, keeping focus on the picker (a failed save puts it back and
+  says so); without it, a **Set** button beside the picker submits it. Undo
+  puts a meal back on its day. The grocery list is still one list for the
+  whole week.
 
 #### 6.1.1 Cook Mode (recipe page)
 
@@ -324,7 +338,8 @@ ingredients
   quantity (real, nullable), unit (text, nullable), item (text),
   note (text, nullable), section (text), raw_text (original line)
 week_selection
-  recipe_id → recipes (one row per chosen meal)
+  recipe_id → recipes (one row per chosen meal),
+  day (int, nullable: 0 = Monday … 6 = Sunday, null = no day yet)
 list_checks
   item_key (text)  -- "already have" ticks for the current week
 extraction_jobs
@@ -388,6 +403,18 @@ Produce
 6 garlic clove
 Meat & Seafood
 2 lb beef chuck
+```
+
+Once at least one meal has a day, the week's plan goes first, one line per
+day (short day names, meals in order), then a blank line, then the list:
+
+```
+Mon: Birria Tacos
+Wed: Soup, Curry
+No day: Pasta
+
+Produce
+1½ onion
 ```
 
 In Notes, select all → tap the checklist button to turn it into a checklist.

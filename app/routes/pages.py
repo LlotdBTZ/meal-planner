@@ -14,7 +14,7 @@ from app.deps import Db
 from app.editor import parse_editor_form, safe_thumbnail
 from app.extraction.platforms import MAX_SHARE_TEXT, platform_hosts
 from app.grocery import combine_meals
-from app.listtext import to_notes_text
+from app.listtext import plan_text, to_notes_text
 from app.recipes import Recipe
 from app.templating import templates
 
@@ -224,11 +224,26 @@ def _read_undo(request: Request, token: str) -> dict[str, Any] | None:
     """The token's contents if it's genuine, recent and well-formed, else None."""
     try:
         data = get_auth(request).undo_serializer.loads(token, max_age=UNDO_MAX_AGE)
-        meals = [(int(rid), str(added)) for rid, added in data["s"]["meals"]]
+        # [recipe_id, added_at, day]; tokens from before days have no day
+        meals = [_undo_meal(*meal) for meal in data["s"]["meals"]]
         checked = [str(key)[:200] for key in data["s"]["checked"]]
         return {"meals": meals, "checked": checked, "message": str(data["m"])}
     except (BadSignature, KeyError, TypeError, ValueError):
         return None
+
+
+def _undo_meal(recipe_id: Any, added_at: Any, day: Any = None) -> tuple[int, str, int | None]:
+    return int(recipe_id), str(added_at), _parse_day(day)
+
+
+def _parse_day(value: Any) -> int | None:
+    """A day from a form or Undo token: "" or None for no day, else 0 (Monday) to 6."""
+    if value is None or value == "":
+        return None
+    day = int(str(value))  # ValueError for anything that isn't a whole number
+    if day not in range(len(recipes.DAYS)):
+        raise ValueError(f"day must be 0-6, not {day}")
+    return day
 
 
 @router.post("/week/undo")
@@ -245,21 +260,35 @@ def week(request: Request, conn: Db, undo: str = "", undo_failed: str = "") -> R
     undo_notice = _read_undo(request, undo) if undo else None
     if undo_notice:
         undo_notice["token"] = undo
-    meals = recipes.week_recipes(conn)
+    meals = recipes.week_recipes(conn)  # in week order: by day, then no day yet
+    days = recipes.week_days(conn)
     lines = combine_meals(meals)
     checked = recipes.checked_items(conn)
     sections: dict[str, list] = {}
     for line in lines:
         sections.setdefault(line.section, []).append(line)
+    # Every day has a group (hidden while empty) so app.js can move a meal into it.
+    day_groups: list[dict[str, Any]] = [
+        {"key": str(i), "name": name, "short": name[:3], "meals": []}
+        for i, name in enumerate(recipes.DAYS)
+    ] + [{"key": "", "name": "No day yet", "short": "No day", "meals": []}]
+    by_id = {m.id: m for m in meals}
+    planned = [(by_id[rid], day) for rid, day in days.items() if rid in by_id]
+    for m, day in planned:
+        day_groups[len(recipes.DAYS) if day is None else day]["meals"].append((m, day))
+    plan = plan_text((m.name, day) for m, day in planned)
     return render(
         request,
         conn,
         "week.html",
         {
             "meals": meals,
+            "day_groups": day_groups,
+            "day_names": recipes.DAYS,
             "sections": sections,
             "checked": checked,
-            "notes_text": to_notes_text(lines, checked),
+            "plan_text": plan,
+            "notes_text": to_notes_text(lines, checked, plan),
             # which meals need each item, once there's more than one meal to tell apart
             "show_sources": len(meals) > 1,
             "undo": undo_notice,
@@ -273,6 +302,18 @@ def week_add(request: Request, conn: Db, recipe_id: int) -> Response:
     if not recipes.add_to_week(conn, recipe_id):
         raise HTTPException(status_code=404, detail="Recipe not found")
     return back(request)
+
+
+@router.post("/week/day/{recipe_id}")
+def week_day(request: Request, conn: Db, recipe_id: int, day: str = Form("")) -> Response:
+    """Put a chosen meal on a day of the week, or on no day (design 6.1)."""
+    try:
+        parsed = _parse_day(day)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Pick a day of the week") from None
+    if not recipes.set_week_day(conn, recipe_id, parsed):
+        raise HTTPException(status_code=404, detail="That meal isn't in this week")
+    return back(request, "/week")
 
 
 @router.post("/week/remove/{recipe_id}")

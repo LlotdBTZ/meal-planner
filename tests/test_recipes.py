@@ -169,3 +169,45 @@ def test_list_checks_and_clear_week(conn):
     assert recipes.week_recipe_ids(conn) == []
     assert recipes.checked_items(conn) == set()
     assert recipes.get_recipe(conn, rid) is not None
+
+
+def test_week_days_order_the_week(conn):
+    a = recipes.create_recipe(conn, Recipe(name="A", ingredients=[]))
+    b = recipes.create_recipe(conn, Recipe(name="B", ingredients=[]))
+    c = recipes.create_recipe(conn, Recipe(name="C", ingredients=[]))
+    for rid in (a, b, c):
+        recipes.add_to_week(conn, rid)
+    assert recipes.week_days(conn) == {a: None, b: None, c: None}
+    assert recipes.set_week_day(conn, c, 0) is True  # Monday
+    assert recipes.set_week_day(conn, a, 4) is True  # Friday
+    # by day, Monday first; meals with no day yet come last
+    assert recipes.week_recipe_ids(conn) == [c, a, b]
+    assert recipes.week_days(conn) == {c: 0, a: 4, b: None}
+    assert recipes.set_week_day(conn, a, None) is True
+    assert recipes.week_recipe_ids(conn) == [c, a, b]  # a and b by when they were added
+    assert recipes.week_days(conn)[a] is None
+
+
+def test_set_week_day_only_for_meals_in_the_week(conn):
+    a = recipes.create_recipe(conn, Recipe(name="A", ingredients=[]))
+    assert recipes.set_week_day(conn, a, 2) is False
+    assert recipes.set_week_day(conn, 999, 2) is False
+    assert recipes.week_recipe_ids(conn) == []
+
+
+def test_set_week_day_rejects_a_bad_day(conn):
+    a = recipes.create_recipe(conn, Recipe(name="A", ingredients=[]))
+    recipes.add_to_week(conn, a)
+    for bad in (-1, 7):
+        with pytest.raises(ValueError):
+            recipes.set_week_day(conn, a, bad)
+
+
+def test_undo_snapshot_keeps_the_day(conn):
+    a = recipes.create_recipe(conn, Recipe(name="A", ingredients=[]))
+    recipes.add_to_week(conn, a)
+    recipes.set_week_day(conn, a, 3)
+    snapshot = recipes.week_snapshot(conn)
+    recipes.clear_week(conn)
+    recipes.restore_week(conn, snapshot["meals"], [])
+    assert recipes.week_days(conn) == {a: 3}
