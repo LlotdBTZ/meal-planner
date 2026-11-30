@@ -2,20 +2,21 @@
 
 ## Start here next time
 
-- **Current state (2026-11-29):** v0.17.5 is tagged, released, and running on the Pi
-  (`/health` reports 0.17.5; database at migration 3). `main` is green: 441 pytest (98%
-  coverage), 103 JS tests, ruff, mypy (`disallow_untyped_defs`), shellcheck, CI, CodeQL,
-  pip-audit, gitleaks. Both whole-repo code reviews are fully fixed: the first in v0.17.1
-  (#81) and v0.17.2 (#83); the second in v0.17.3 (#86), v0.17.4 (#89, unused photos) and
-  v0.17.5 (#92: Cook Mode lock, string ingredients, "-2", tap size, ingredient labels).
+- **Current state (2026-11-30):** v0.17.5 is running on the Pi (database at migration 3).
+  The v0.18.0 release PR (#96) is merged but **not tagged yet**: tag `v0.18.0` on `main`
+  to deploy it, then check `/health` reports 0.18.0. v0.18.0 has one change, #95: the
+  copied/shared list bullets each item with "- " and puts a blank line between sections
+  (design 6.6). `main` is green: 441 pytest (98% coverage), 104 JS tests, ruff, mypy
+  (`disallow_untyped_defs`), shellcheck, CI, CodeQL, pip-audit, gitleaks. Both whole-repo
+  code reviews are fully fixed, across v0.17.1–v0.17.5 (#81, #83, #86, #89, #92).
 - **Pre-deploy backups:** since v0.17.3, `update.sh` keeps
   `backups/meal-planner-before-<tag>-<time>.db` (newest 3). The Pi has copies from before
   v0.17.3, v0.17.4 and v0.17.5. All three deploys happened between auto-deploy timer runs,
   so they look to have been manual `sudo deploy/update.sh` runs from the Pi's checkout;
   the timer hasn't made one yet (see P2 below).
-- **Next task:** the three iPhone checks (P1 below), the Shortcut one first since
-  v0.17.1 changed when the Add page starts on its own. Then pick the next feature from
-  the design doc with the owner, or the remaining P3 items.
+- **Next task:** tag and deploy v0.18.0. Then the iPhone checks (P1 below), the
+  Shortcut one first since v0.17.1 changed when the Add page starts on its own. Then
+  pick the next feature from the design doc with the owner, or the remaining P3 items.
 - **Blockers:** none.
 
 Priority: **P1** do next · **P2** soon · **P3** when convenient. `debt` marks a shortcut
@@ -29,6 +30,10 @@ or known weakness.
 - [ ] **P1** Check the day picker on This week on the iPhone. Picking a day moves the meal
       under that day without a reload, the Set button stays hidden, and Copy list starts
       with "Mon: …".
+- [ ] **P1** Once v0.18.0 is deployed, check on the iPhone that Copy list and Share list
+      give "- item" lines with a blank line between sections, and that this reads well
+      in Notes. Known trade-off (owner chose it in #95): a Notes checklist shows
+      "☐ - item".
 - [ ] **P1** On the iPhone, check that sharing a TikTok through the Shortcut still starts
       reading straight away (Safari should send `Sec-Fetch-Site: none`). A link to
       `/add?url=` from another site should only fill in the box.
@@ -36,10 +41,11 @@ or known weakness.
       `journalctl -u meal-planner-autodeploy.service` shows "Deploying"), confirm
       `/var/lib/meal-planner/backups` gains a `meal-planner-before-<tag>-…` copy. v0.17.3,
       v0.17.4 and v0.17.5 were deployed by hand, so the timer's path is untested on the Pi.
-- [ ] **P3** `debt` The plan text ("Mon: Tacos") is built twice: by `plan_text()` in
-      `app/listtext.py` and by `updatePlanText()` in `app/static/app.js`, so the page
-      can update without a reload. A change to the format must be made in both places.
-      The tests cover each one separately, not that they match.
+- [ ] **P3** `debt` The copied list text is built twice: the plan ("Mon: Tacos") by
+      `plan_text()` and the items by `to_notes_text()` in `app/listtext.py`, and both by
+      `updatePlanText()`/`updateNotesText()` in `app/static/app.js`, so the page can
+      update without a reload. A change to the format (like #95's bullets) must be made
+      in both places. The tests cover each one separately, not that they match.
 - [ ] **P3** `debt` The week page loads each meal with its own `get_recipe()` call
       (one query per meal). That's fine for about 10 meals on a Pi. Batch the queries if
       the page gets slow.
