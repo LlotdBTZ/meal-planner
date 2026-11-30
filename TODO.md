@@ -33,7 +33,8 @@ or known weakness.
       tonight's work. Risk is low because the app is LAN-only and needs a login. A CSP
       would need `style-src 'unsafe-inline'` because of the inline
       `view-transition-name` styles from #74, or those names would have to move into
-      CSS.
+      CSS. The owner decided on 2026-11-29 to keep this low priority while the app is
+      LAN-only.
 - [ ] **P3** `debt` CSRF protection is only the `SameSite=Lax` session cookie (no token
       and no Origin check). That's acceptable on the LAN with current browsers. Add an
       Origin/`Sec-Fetch-Site` check if the app is ever reachable from outside.
