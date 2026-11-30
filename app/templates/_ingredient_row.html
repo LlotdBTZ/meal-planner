@@ -11,13 +11,19 @@
     <span class="row-section" data-row-section>{{ section }}</span>
   </button>
   <div class="row-fields" data-row-fields>
-    <input name="qty" value="{{ ing.quantity|qty_input if ing else '' }}" aria-label="Amount" placeholder="Amt" inputmode="decimal" class="qty">
-    <input name="unit" value="{{ ing.unit or '' if ing else '' }}" aria-label="Unit" placeholder="Unit" class="unit">
-    <input name="item" value="{{ ing.item if ing else '' }}" aria-label="Ingredient" placeholder="Ingredient" class="item">
-    <input name="note" value="{{ ing.note or '' if ing else '' }}" aria-label="Note" placeholder="Note (diced, optional…)" class="note">
-    <select name="section" aria-label="Store section" class="section">
-      {% for s in SECTIONS %}<option {% if section == s %}selected{% endif %}>{{ s }}</option>{% endfor %}
-    </select>
+    {# Each field sits in its own <label> (the grid item), named by hidden text. #}
+    <label class="qty"><span class="visually-hidden">Amount</span>
+      <input name="qty" value="{{ ing.quantity|qty_input if ing else '' }}" placeholder="Amt" inputmode="decimal"></label>
+    <label class="unit"><span class="visually-hidden">Unit</span>
+      <input name="unit" value="{{ ing.unit or '' if ing else '' }}" placeholder="Unit"></label>
+    <label class="item"><span class="visually-hidden">Ingredient</span>
+      <input name="item" value="{{ ing.item if ing else '' }}" placeholder="Ingredient"></label>
+    <label class="note"><span class="visually-hidden">Note</span>
+      <input name="note" value="{{ ing.note or '' if ing else '' }}" placeholder="Note (diced, optional…)"></label>
+    <label class="section"><span class="visually-hidden">Store section</span>
+      <select name="section">
+        {% for s in SECTIONS %}<option {% if section == s %}selected{% endif %}>{{ s }}</option>{% endfor %}
+      </select></label>
     <input type="hidden" name="raw" value="{{ ing.raw_text or '' if ing else '' }}">
     <button type="button" class="remove" data-remove-row aria-label="Remove ingredient">
       <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></svg>

@@ -18,13 +18,16 @@ function crossList(kind, rows) {
   return list;
 }
 
-/** A fake Wake Lock that records requests and can be released by the browser. */
-function fakeWakeLock({ fails = false } = {}) {
-  const wl = { requests: 0, locks: [] };
+/** A fake Wake Lock that records requests and can be released by the browser.
+ *  slow: requests wait until the test calls grant(), like a real request in flight. */
+function fakeWakeLock({ fails = false, slow = false } = {}) {
+  const wl = { requests: 0, locks: [], waiting: [] };
+  wl.grant = () => wl.waiting.shift()();
   wl.request = async (type) => {
     assert.equal(type, "screen");
     wl.requests += 1;
     if (fails) throw new Error("NotAllowedError");
+    if (slow) await new Promise((resolve) => wl.waiting.push(resolve));
     const lock = {
       released: false,
       onRelease: [],
@@ -208,4 +211,33 @@ test("coming back to the tab takes the screen lock again", async () => {
   await page.document.dispatch("visibilitychange", null);
   await page.flush();
   assert.equal(wakeLock.requests, 2);
+});
+
+// Bug: turning Cook Mode off while the screen lock was still being requested left the
+// screen kept awake: the lock arrived after Off had run, and nothing released it.
+test("turning Cook Mode off before the screen lock arrives still lets the screen sleep", async () => {
+  const wakeLock = fakeWakeLock({ slow: true });
+  const page = recipePage({ wakeLock });
+  page.toggle.dispatch("click"); // On: the request is still in flight
+  await page.flush();
+  await page.switchCookMode(); // Off
+  wakeLock.grant();
+  await page.flush();
+  assert.equal(wakeLock.locks.length, 1);
+  assert.equal(wakeLock.locks[0].released, true, "the late lock is released straight away");
+});
+
+test("only one screen lock is asked for at a time", async () => {
+  const wakeLock = fakeWakeLock({ slow: true });
+  const page = recipePage({ wakeLock });
+  page.toggle.dispatch("click");
+  await page.flush();
+  await page.document.dispatch("visibilitychange", null); // tab shown while still asking
+  await page.flush();
+  assert.equal(wakeLock.requests, 1);
+  wakeLock.grant();
+  await page.flush();
+  await page.document.dispatch("visibilitychange", null); // already held: not asked again
+  assert.equal(wakeLock.requests, 1);
+  assert.equal(wakeLock.locks[0].released, false, "kept while Cook Mode is on");
 });

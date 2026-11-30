@@ -8,7 +8,8 @@
   pip-audit, gitleaks. First code review: all ten findings fixed in v0.17.1 (#81) and
   v0.17.2 (#83). Second code review: five fixed, in v0.17.3 (#86: edit Cancel, thumbnail
   failures, Add login, pre-deploy backup copies) and v0.17.4 (#89: photos from unsaved
-  imports are deleted at startup once 7 days old); the other five are P3 below.
+  imports are deleted at startup once 7 days old). The other five (Cook Mode lock,
+  string ingredients, "-2", tap size, labels) are fixed on `main` but not released yet.
 - **Pre-deploy backups:** since v0.17.3, `update.sh` keeps
   `backups/meal-planner-before-<tag>-<time>.db` (newest 3). The Pi has copies from before
   v0.17.3 and v0.17.4. Both deploys happened between auto-deploy timer runs, so they look
@@ -37,13 +38,6 @@ or known weakness.
       `journalctl -u meal-planner-autodeploy.service` shows "Deploying"), confirm
       `/var/lib/meal-planner/backups` gains a `meal-planner-before-<tag>-…` copy. v0.17.3
       and v0.17.4 were deployed by hand, so the timer's path is untested on the Pi.
-- [ ] **P3** Smaller findings from the second code review (2026-11-29):
-      turning Cook Mode off while the wake lock is still being requested leaves the screen
-      kept awake (`app.js` `initCookMode`); a JSON-LD `recipeIngredient` given as one string
-      is sent to Claude a character per line (`web.recipe_to_text`); "-2" as an amount
-      saves as 2 (`parse_quantity` splits on "-"); ingredient-row inputs are 40px, under
-      `--tap` (`style.css` `.ing-row`); ingredient-row fields have `aria-label` but no
-      `<label>` (`_ingredient_row.html`).
 - [ ] **P3** `debt` The plan text ("Mon: Tacos") is built twice: by `plan_text()` in
       `app/listtext.py` and by `updatePlanText()` in `app/static/app.js`, so the page
       can update without a reload. A change to the format must be made in both places.

@@ -331,11 +331,12 @@ legend {
 .ing-row .qty { grid-area: qty; }
 .ing-row .unit { grid-area: unit; }
 .ing-row .item { grid-area: item; font-weight: 600; }
+.ing-row label { min-width: 0; } /* each field's <label> is the grid item */
 .ing-row .note { grid-area: note; }
 .ing-row .section { grid-area: section; }
 .ing-row .remove { grid-area: remove; }
 .ing-row .raw { grid-area: raw; margin: 0; font-size: 0.85rem; color: var(--muted); }
-.ing-row input, .ing-row select { min-height: 40px; padding: 0.4rem 0.55rem; background: var(--surface-2); border-color: transparent; }
+.ing-row input, .ing-row select { padding: 0.4rem 0.55rem; background: var(--surface-2); border-color: transparent; }
 
 .remove { padding: 0; width: var(--tap); color: var(--muted); }
 .remove svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }

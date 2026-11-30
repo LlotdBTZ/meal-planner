@@ -631,19 +631,26 @@ function initCookMode(tools) {
   const canWake = "wakeLock" in navigator;
   hint.hidden = canWake; // its text explains that http:// can't keep the screen awake
   let lock = null;
+  let asking = false; // a lock request is in flight
   let crosses = []; // the cross-off buttons while Cook Mode is on
   const on = () => toggle.getAttribute("aria-checked") === "true";
 
   async function acquire() {
-    if (!canWake) return;
+    if (!canWake || lock || asking) return; // one lock, one request at a time
+    asking = true;
     try {
-      lock = await navigator.wakeLock.request("screen");
+      const got = await navigator.wakeLock.request("screen");
+      // Cook Mode may have been turned off while we waited: let the screen sleep.
+      if (!on()) { await got.release(); return; }
+      lock = got;
       // iOS drops the lock when the page is hidden; it's taken again on return.
-      lock.addEventListener("release", () => { lock = null; });
+      got.addEventListener("release", () => { if (lock === got) lock = null; });
     } catch {
       lock = null;
       hint.textContent = "Couldn't keep your screen awake, so it may still lock.";
       hint.hidden = false;
+    } finally {
+      asking = false;
     }
   }
 

@@ -739,6 +739,37 @@ def test_pages_link_versioned_assets(client):
         assert '/static/style.css"' not in body and '/static/app.js"' not in body, path
 
 
+def test_ingredient_fields_are_full_size_tap_targets():
+    # Bug: the editor's ingredient fields were 40px, under the 44px --tap (CLAUDE.md).
+    css = (STATIC_DIR / "style.css").read_text()
+    rule = re.search(r"\.ing-row input, \.ing-row select \{([^}]*)\}", css)
+    assert rule and "min-height" not in rule.group(1), "they keep the base min-height: var(--tap)"
+    base = r"input, select, textarea, button, \.button \{[^}]*min-height: var\(--tap\)"
+    assert re.search(base, css)
+
+
+def test_every_ingredient_field_has_a_label(client, conn):
+    # Bug: the fields had only aria-label; CLAUDE.md asks for a <label> on every input.
+    rid = make_recipe(conn)
+    body = client.get(f"/recipe/{rid}/edit").text
+    rows = re.findall(r"<li class=\"ing-row[^\"]*\" data-ing-row>.*?</li>", body, re.S)
+    assert len(rows) == 3  # two ingredients and the template for new ones
+    names = {"qty": "Amount", "unit": "Unit", "item": "Ingredient", "note": "Note"}
+    for row in rows:
+        assert 'aria-label="Amount"' not in row
+        for name, label in names.items():
+            assert re.search(
+                rf'<label class="{name}"><span class="visually-hidden">{label}</span>'
+                rf'\s*<input name="{name}"',
+                row,
+            ), (name, row)
+        assert re.search(
+            r'<label class="section"><span class="visually-hidden">Store section</span>'
+            r'\s*<select name="section"',
+            row,
+        )
+
+
 def test_pages_animate_between_each_other_unless_reduced_motion():
     # design 6.10: cross-document view transitions, off with Reduce Motion
     css = (STATIC_DIR / "style.css").read_text()
