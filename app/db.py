@@ -65,16 +65,6 @@ MIGRATIONS: list[str] = [
     """
     ALTER TABLE week_selection ADD COLUMN day INTEGER CHECK (day BETWEEN 0 AND 6);
     """,
-    # 3: the day of a meal taken off this week, so adding it back (the + on Recipes)
-    # puts it back on that day. Emptied when the week is cleared, and only used for a
-    # week after removed_at (so rows a rolled-back release never cleared go stale).
-    """
-    CREATE TABLE week_removed_days (
-        recipe_id  INTEGER PRIMARY KEY REFERENCES recipes(id) ON DELETE CASCADE,
-        day        INTEGER NOT NULL CHECK (day BETWEEN 0 AND 6),
-        removed_at TEXT NOT NULL
-    );
-    """,
 ]
 
 

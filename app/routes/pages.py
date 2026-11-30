@@ -227,15 +227,10 @@ def _read_undo(request: Request, token: str) -> dict[str, Any] | None:
         meals = [(int(rid), str(added)) for rid, added in data["s"]["meals"]]
         # [recipe_id, day] pairs; tokens from before days have none
         days = {int(rid): _parse_day(day) for rid, day in data["s"].get("days", [])}
-        # after a clear: days remembered for meals taken off before it
-        removed = {
-            int(rid): (_parse_day(d), str(at)) for rid, d, at in data["s"].get("removed_days", [])
-        }
         checked = [str(key)[:200] for key in data["s"]["checked"]]
         return {
             "meals": meals,
             "days": {rid: day for rid, day in days.items() if day is not None},
-            "removed_days": {rid: (d, at) for rid, (d, at) in removed.items() if d is not None},
             "checked": checked,
             "message": str(data["m"]),
         }
@@ -261,7 +256,7 @@ def week_undo(request: Request, conn: Db, token: str = Form("")) -> Response:
     undo = _read_undo(request, token)
     if undo is None:
         return RedirectResponse("/week?undo_failed=1", 303)
-    recipes.restore_week(conn, undo["meals"], undo["checked"], undo["days"], undo["removed_days"])
+    recipes.restore_week(conn, undo["meals"], undo["checked"], undo["days"])
     return RedirectResponse("/week", 303)
 
 

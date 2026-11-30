@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import sqlite3
 from dataclasses import dataclass, field
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 
 from app.db import transaction
 
@@ -227,41 +227,20 @@ def delete_recipe(conn: sqlite3.Connection, recipe_id: int) -> bool:
 
 
 def add_to_week(conn: sqlite3.Connection, recipe_id: int) -> bool:
+    """Add a meal to this week, with no day yet."""
     if not conn.execute("SELECT 1 FROM recipes WHERE id = ?", (recipe_id,)).fetchone():
         return False
-    cutoff = (datetime.now(UTC) - REMEMBER_DAY_FOR).isoformat(timespec="microseconds")
-    with transaction(conn):
-        # back on the day it had when it was taken off this week (in the last week), if any
-        conn.execute(
-            "INSERT OR IGNORE INTO week_selection (recipe_id, added_at, day) VALUES (?, ?,"
-            " (SELECT day FROM week_removed_days WHERE recipe_id = ? AND removed_at >= ?))",
-            (recipe_id, _now(), recipe_id, cutoff),
-        )
-        conn.execute("DELETE FROM week_removed_days WHERE recipe_id = ?", (recipe_id,))
+    conn.execute(
+        "INSERT OR IGNORE INTO week_selection (recipe_id, added_at) VALUES (?, ?)",
+        (recipe_id, _now()),
+    )
     return True
 
 
 def remove_from_week(conn: sqlite3.Connection, recipe_id: int) -> None:
-    """Take a meal off this week, remembering its day (if it has one) for add_to_week.
-    Taking off a meal that isn't in the week (a repeated post) changes nothing."""
-    with transaction(conn):
-        row = conn.execute(
-            "SELECT day FROM week_selection WHERE recipe_id = ?", (recipe_id,)
-        ).fetchone()
-        if row is None:
-            return
-        conn.execute("DELETE FROM week_removed_days WHERE recipe_id = ?", (recipe_id,))
-        if row["day"] is not None:
-            _remember_day(conn, recipe_id, row["day"], _now())
-        conn.execute("DELETE FROM week_selection WHERE recipe_id = ?", (recipe_id,))
-
-
-def _remember_day(conn: sqlite3.Connection, recipe_id: int, day: int, removed_at: str) -> None:
-    conn.execute(
-        "INSERT OR REPLACE INTO week_removed_days (recipe_id, day, removed_at)"
-        " SELECT id, ?, ? FROM recipes WHERE id = ?",
-        (day, removed_at, recipe_id),
-    )
+    """Take a meal off this week. Its day goes with it: adding it back starts with no
+    day (Undo on This week puts the day back)."""
+    conn.execute("DELETE FROM week_selection WHERE recipe_id = ?", (recipe_id,))
 
 
 def week_recipe_ids(conn: sqlite3.Connection) -> list[int]:
@@ -283,10 +262,6 @@ def set_week_day(conn: sqlite3.Connection, recipe_id: int, day: int | None) -> b
         raise ValueError(f"day must be 0-6, not {day}")
     cur = conn.execute("UPDATE week_selection SET day = ? WHERE recipe_id = ?", (day, recipe_id))
     return cur.rowcount > 0
-
-
-# How long a removed meal's day is remembered for adding it back: this week.
-REMEMBER_DAY_FOR = timedelta(days=7)
 
 
 def week_entries(conn: sqlite3.Connection) -> list[tuple[int, int | None]]:
@@ -316,12 +291,8 @@ def week_snapshot(
         "days": [[r["recipe_id"], r["day"]] for r in chosen if r["day"] is not None],
         "checked": [],
     }
-    if with_checks:  # clearing the week: the ticks and remembered days go too
+    if with_checks:  # clearing the week: the ticks go too
         snapshot["checked"] = sorted(checked_items(conn))
-        removed = conn.execute(
-            "SELECT recipe_id, day, removed_at FROM week_removed_days ORDER BY recipe_id"
-        )
-        snapshot["removed_days"] = [[r["recipe_id"], r["day"], r["removed_at"]] for r in removed]
     return snapshot
 
 
@@ -330,27 +301,17 @@ def restore_week(
     meals: list[tuple[int, str]],
     checked: list[str],
     days: dict[int, int] | None = None,
-    removed_days: dict[int, tuple[int, str]] | None = None,
 ) -> None:
     """Undo: put meals back at their old place and day (from `days`; none if missing),
-    re-tick items, and remember again the days of meals taken off before a clear
-    (`removed_days`: id -> (day, removed_at), so their 7 days don't restart), unless
-    they're back in the week. Recipes deleted since are skipped."""
+    and re-tick items. Recipes deleted since are skipped."""
     days = days or {}
     with transaction(conn):
-        for recipe_id, (day, removed_at) in (removed_days or {}).items():
-            in_week = conn.execute(
-                "SELECT 1 FROM week_selection WHERE recipe_id = ?", (recipe_id,)
-            ).fetchone()
-            if not in_week:
-                _remember_day(conn, recipe_id, day, removed_at)
         for recipe_id, added_at in meals:
             conn.execute(
                 "INSERT OR IGNORE INTO week_selection (recipe_id, added_at, day)"
                 " SELECT id, ?, ? FROM recipes WHERE id = ?",
                 (added_at, days.get(recipe_id), recipe_id),
             )
-            conn.execute("DELETE FROM week_removed_days WHERE recipe_id = ?", (recipe_id,))
             if recipe_id in days:  # re-added since (another tab): give it its day back
                 conn.execute(
                     "UPDATE week_selection SET day = ? WHERE recipe_id = ? AND day IS NULL",
@@ -363,7 +324,6 @@ def restore_week(
 def clear_week(conn: sqlite3.Connection) -> None:
     with transaction(conn):
         conn.execute("DELETE FROM week_selection")
-        conn.execute("DELETE FROM week_removed_days")
         conn.execute("DELETE FROM list_checks")
 
 
