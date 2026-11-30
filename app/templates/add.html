@@ -23,10 +23,10 @@
   <button type="submit" class="primary">Get recipe</button>
 </form>
 
-<section class="progress" data-progress hidden aria-live="polite">
-  <span class="spinner" aria-hidden="true"></span>
-  <p data-stage>Starting…</p>
-  <p class="hint">Videos can take up to a minute.</p>
+<section class="progress" data-progress hidden aria-label="Progress">
+  {# app.js adds a step per stage: data-state is current, done or failed (design 6.1) #}
+  <ol class="progress-steps" data-progress-steps aria-live="polite"></ol>
+  <p class="hint" data-progress-hint>Videos can take up to a minute.</p>
 </section>
 
 <p class="error" role="alert" data-error hidden></p>

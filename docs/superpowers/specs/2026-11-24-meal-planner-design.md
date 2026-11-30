@@ -132,8 +132,13 @@ without grocery-store integration.
 - **Add recipe:** paste a link, or paste raw text (caption, recipe from
   anywhere). A **Paste** button fills the box from the clipboard, and a
   label under the box says what the app will treat it as ("TikTok video",
-  "Web page", "Recipe text"; see 6.2.1). Shows progress while extracting
-  ("Reading caption…", "Listening to video…"), which can take ~10–60s on the Pi.
+  "Web page", "Recipe text"; see 6.2.1). While extracting (~10–60s on the Pi)
+  it shows the steps as a list that grows as the server reports them ("Fetching
+  the post", "Reading the caption", "Listening to the video"…): finished steps
+  get a tick and the current one a spinner. Only steps that have started are
+  shown, since which ones happen depends on the post. If it fails, that step
+  gets a cross and the reason shows below, with the list kept so you can see
+  how far it got.
 - **Review:** editable form. Each ingredient row: quantity, unit, item, note,
   plus a store-section dropdown. Warnings from extraction shown at the top
   (e.g. "amounts weren't stated for 2 ingredients"). Nothing is saved until

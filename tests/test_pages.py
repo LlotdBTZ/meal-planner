@@ -321,6 +321,14 @@ def test_add_page(client):
     assert "https://www.tiktok.com/x</textarea>" in body
 
 
+def test_add_page_has_an_empty_progress_list(client):
+    # app.js fills it with one step per stage while a recipe is fetched (design 6.1)
+    body = client.get("/add").text
+    assert '<ol class="progress-steps" data-progress-steps aria-live="polite"></ol>' in body
+    assert re.search(r'<section class="progress" data-progress hidden', body)
+    assert "data-progress-hint>Videos can take up to a minute.</p>" in body
+
+
 def test_add_page_paste_button_and_link_label(client):
     body = client.get("/add").text
     # JS reveals Paste only where the clipboard can be read (HTTPS)

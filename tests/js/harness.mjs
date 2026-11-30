@@ -56,6 +56,7 @@ export class FakeElement {
     return this.all[selector] ?? (this.children[selector] ? [this.children[selector]] : []);
   }
   get parentElement() { return this.parent; }
+  get lastElementChild() { return this.childNodes.at(-1) ?? null; }
   get nextSibling() {
     const siblings = this.parent?.childNodes ?? [];
     return siblings[siblings.indexOf(this) + 1] ?? null;
