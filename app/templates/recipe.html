@@ -61,10 +61,12 @@
   <p class="notes">{{ recipe.notes }}</p>
   {% endif %}
 
-  <div class="actions">
-    <a href="/recipe/{{ recipe.id }}/edit" class="button quiet">Edit</a>
+  {# Edit is the button; Delete is a small text button under it (it can't be undone, so
+     it shouldn't look as easy to tap as Edit), and still asks first. #}
+  <div class="actions recipe-actions">
+    <a href="/recipe/{{ recipe.id }}/edit" class="button quiet wide">Edit recipe</a>
     <form method="post" action="/recipe/{{ recipe.id }}/delete" data-confirm="Delete {{ recipe.name }}? This can't be undone.">
-      <button type="submit" class="danger">Delete</button>
+      <button type="submit" class="delete-link">Delete recipe</button>
     </form>
   </div>
 

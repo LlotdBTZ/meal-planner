@@ -241,6 +241,18 @@ def test_recipe_view(client, conn):
     assert "Add to this week" in body
 
 
+def test_recipe_delete_is_a_small_text_button_under_edit(client, conn):
+    # Delete was a full-size button beside Edit, with equal weight. Now Edit is the
+    # button and Delete a small red text button under it, still with a confirm.
+    rid = make_recipe(conn, "Tacos")
+    body = client.get(f"/recipe/{rid}").text
+    actions = body.split('<div class="actions recipe-actions">', 1)[1].split("</div>", 1)[0]
+    assert f'<a href="/recipe/{rid}/edit" class="button quiet wide">Edit recipe</a>' in actions
+    assert '<button type="submit" class="delete-link">Delete recipe</button>' in actions
+    assert actions.index("Edit recipe") < actions.index("Delete recipe")
+    assert 'data-confirm="Delete Tacos? This can\'t be undone."' in actions
+
+
 def test_recipe_missing_is_404(client):
     assert client.get("/recipe/999").status_code == 404
     assert client.get("/recipe/999/edit").status_code == 404

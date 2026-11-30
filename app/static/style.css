@@ -145,6 +145,14 @@ button:disabled:active { transform: none; }
 .actions > * { flex: 1; }
 .actions form { margin: 0; display: flex; }
 .actions form button { flex: 1; }
+/* Recipe page: Edit full width, then a small red text button to delete */
+.recipe-actions { flex-direction: column; align-items: stretch; gap: 0.25rem; }
+.recipe-actions form { justify-content: center; }
+.recipe-actions .delete-link {
+  flex: none; padding: 0 1rem; border: 0; background: none;
+  color: var(--danger); font-size: 0.95rem; font-weight: 600;
+}
+.recipe-actions .delete-link:hover { text-decoration: underline; }
 
 .error { color: var(--danger); }
 .notice {
