@@ -57,7 +57,10 @@
         <input type="hidden" name="item_key" value="{{ line.key }}">
         <button type="submit" name="checked" value="{{ '' if have else '1' }}" role="checkbox" aria-checked="{{ 'true' if have else 'false' }}" class="check">
           <span class="box" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 12.5l4 4L18 8"/></svg></span>
-          <span class="line">{{ line.text }}</span>
+          <span class="line-text">
+            <span class="line">{{ line.text }}</span>
+            {% if show_sources and line.sources %}<small class="line-from">{{ line.sources|join(", ") }}</small>{% endif %}
+          </span>
         </button>
       </form>
     </li>

@@ -13,7 +13,7 @@ from app.auth import get_auth, require_login, safe_next
 from app.deps import Db
 from app.editor import parse_editor_form, safe_thumbnail
 from app.extraction.platforms import MAX_SHARE_TEXT, platform_hosts
-from app.grocery import combine
+from app.grocery import combine_meals
 from app.listtext import to_notes_text
 from app.recipes import Recipe
 from app.templating import templates
@@ -246,7 +246,7 @@ def week(request: Request, conn: Db, undo: str = "", undo_failed: str = "") -> R
     if undo_notice:
         undo_notice["token"] = undo
     meals = recipes.week_recipes(conn)
-    lines = combine(i for r in meals for i in r.ingredients)
+    lines = combine_meals(meals)
     checked = recipes.checked_items(conn)
     sections: dict[str, list] = {}
     for line in lines:
@@ -260,6 +260,8 @@ def week(request: Request, conn: Db, undo: str = "", undo_failed: str = "") -> R
             "sections": sections,
             "checked": checked,
             "notes_text": to_notes_text(lines, checked),
+            # which meals need each item, once there's more than one meal to tell apart
+            "show_sources": len(meals) > 1,
             "undo": undo_notice,
             "undo_failed": bool(undo_failed),
         },

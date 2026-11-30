@@ -503,6 +503,9 @@ legend {
   padding: 0.55rem 0; border: 0; border-radius: 0;
   font-weight: 450; text-align: left;
 }
+/* "Tacos, Soup" under a line: which meals need it (only with 2+ meals this week) */
+.check .line-text { display: grid; gap: 0.1rem; }
+.line-from { color: var(--muted); font-size: 0.8rem; font-weight: 500; }
 .check .box {
   flex: none; width: 24px; height: 24px; border-radius: 50%;
   border: 2px solid var(--muted); display: grid; place-items: center;

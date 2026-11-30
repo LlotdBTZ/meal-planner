@@ -5,6 +5,11 @@ All notable changes to this project are noted here. Versions follow
 
 ## [Unreleased]
 
+### Added
+
+- This week: with two or more meals, each grocery item says which meals need it, in small
+  text under the item ("Birria Tacos, Garlic Shrimp Pasta"). The copied list is unchanged.
+
 ## [0.14.0] - 2026-11-30
 
 ### Changed
