@@ -62,3 +62,16 @@ def test_week_day_migration_keeps_existing_meals(tmp_path):
     ]
     conn.execute("DELETE FROM week_selection")
     conn.execute("INSERT INTO week_selection (recipe_id, added_at) VALUES (1, 'x')")
+
+
+def test_week_day_must_be_a_day_of_the_week(tmp_path):
+    # Bug: nothing stopped a stored day of 7 or more, which crashed This week.
+    conn = db.connect(tmp_path / "t.db")
+    db.migrate(conn)
+    conn.execute(
+        "INSERT INTO recipes (id, name, created_at, updated_at) VALUES (1, 'Tacos', 'x', 'x')"
+    )
+    conn.execute("INSERT INTO week_selection (recipe_id, added_at, day) VALUES (1, 'x', 6)")
+    for bad in (7, -1):
+        with pytest.raises(sqlite3.IntegrityError):
+            conn.execute("UPDATE week_selection SET day = ?", (bad,))

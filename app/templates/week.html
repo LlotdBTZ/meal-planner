@@ -15,6 +15,8 @@
 </div>
 {% elif undo_failed %}
 <div class="notice" role="status">Too late to undo that.</div>
+{% elif day_failed %}
+<div class="notice" role="status">Couldn't set that day. The meal may have been taken off this week.</div>
 {% endif %}
 
 {% if meals %}
@@ -28,7 +30,7 @@
 <h3 class="day-head">{{ g.name }}</h3>
 <ul class="meals group">
   {% for m, day in g.meals %}
-  <li>
+  <li data-rank="{{ rank[m.id] }}">
     <a href="/recipe/{{ m.id }}">
       {% if m.thumbnail_path %}
       <img src="/thumbs/{{ m.thumbnail_path }}" alt="" loading="lazy" style="view-transition-name: photo-{{ m.id }}">
@@ -45,8 +47,8 @@
         <option value="{{ loop.index0 }}"{% if day == loop.index0 %} selected{% endif %}>{{ name[:3] }}</option>
         {% endfor %}
       </select>
-      {# app.js saves as soon as the day changes; without it, this button does. #}
-      <noscript><button type="submit" class="quiet">Set</button></noscript>
+      {# Without app.js this button saves the day; app.js hides it and saves on change. #}
+      <button type="submit" class="quiet" data-day-set>Set</button>
     </form>
     <form method="post" action="/week/remove/{{ m.id }}?next=/week">
       <button type="submit" class="remove" aria-label="Remove {{ m.name }} from this week">

@@ -22,6 +22,7 @@ async function post(form, body = new FormData(form)) {
   }
   if (resp.status === 204) return resp;
   const error = new Error(`HTTP ${resp.status}`);
+  error.status = resp.status;
   error.loggedOut = resp.redirected && new URL(resp.url).pathname === "/login";
   throw error;
 }
@@ -132,33 +133,59 @@ function saveFailed(error) {
 }
 
 // --- This week: pick a day for each meal (design 6.1) ----------------------------
-// The day saves as soon as it's picked (no Set button, no reload), and the meal moves
-// under that day's heading. If the save fails, the meal goes back where it was.
-document.addEventListener("change", async (event) => {
+// The day saves as soon as it's picked, so the Set buttons (for when this file doesn't
+// run) are hidden, and the meal moves under that day's heading straight away.
+document.querySelectorAll("[data-day-set]").forEach((button) => { button.hidden = true; });
+
+document.addEventListener("change", (event) => {
   const select = event.target;
   const form = select.closest?.("[data-day]");
-  if (!form) return;
+  if (!form) return undefined;
   const meal = form.closest("li");
-  const was = select.dataset.saved;
   const day = select.value;
+  const pick = (select._picks = (select._picks ?? 0) + 1);
   moveMeal(meal, select, day);
-  try {
-    await post(form);
-    select.dataset.saved = day;
-  } catch (error) {
-    select.value = was;
-    moveMeal(meal, select, was);
-    saveFailed(error);
-  }
+  // One save at a time per meal, in the order picked, so they can't land out of order
+  // (arrow keys on a desktop select fire a change per step).
+  select._saving = (select._saving ?? Promise.resolve()).then(() => saveDay(form, select, meal, day, pick));
+  return select._saving;
 });
 
-// Move a meal's row into the group for `day` ("" = no day yet), show that group, hide
+async function saveDay(form, select, meal, day, pick) {
+  const latest = () => pick === select._picks;
+  if (!latest()) return; // overtaken by a newer pick before it was sent
+  const data = new FormData(form);
+  data.set("day", day);
+  try {
+    await post(form, data);
+    select.dataset.saved = day;
+    if (!latest()) return;
+    const name = meal.querySelector(".meal-name").textContent.trim();
+    const heading = document.querySelector(`[data-day-group="${day}"]`).querySelector("h3").textContent.trim();
+    showToast(day === "" ? `${name} has no day now.` : `Moved ${name} to ${heading}.`);
+  } catch (error) {
+    if (!latest()) return; // a newer pick is on its way; it decides where the meal ends up
+    select.value = select.dataset.saved;
+    moveMeal(meal, select, select.dataset.saved);
+    if (error.status >= 400 && error.status < 500) {
+      showToast("Couldn't set that day. Refresh the page to see this week."); // e.g. taken off this week elsewhere
+    } else {
+      saveFailed(error);
+    }
+  }
+}
+
+// Move a meal's row into the group for `day` ("" = no day yet), in its place by the
+// order meals were added (data-rank, as the server sorts them), show that group, hide
 // the one it left if that's now empty, and keep focus on the day picker.
 function moveMeal(meal, select, day) {
   const from = meal.closest("[data-day-group]");
   const to = document.querySelector(`[data-day-group="${day}"]`);
   if (!to || to === from) return;
-  to.querySelector("ul").append(meal);
+  const list = to.querySelector("ul");
+  const rank = Number(meal.dataset.rank);
+  const next = [...list.childNodes].find((n) => n.dataset && Number(n.dataset.rank) > rank);
+  list.insertBefore(meal, next ?? null);
   to.hidden = false;
   from.hidden = !from.querySelector("ul").lastElementChild;
   select.focus();

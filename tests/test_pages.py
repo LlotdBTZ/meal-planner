@@ -777,6 +777,13 @@ def test_week_groups_meals_by_day(client, conn):
     assert re.search(r'data-day-group="1" data-short="Tue" hidden>', body)
     assert not re.search(r'data-day-group="0" data-short="Mon" hidden>', body)
     assert '<option value="2" selected>Wed</option>' in body
+    # Bug: the Set button was in <noscript>, so if app.js failed to run there was no
+    # way to save a day. It's always there; app.js hides it.
+    assert body.count('<button type="submit" class="quiet" data-day-set>Set</button>') == 3
+    assert "<noscript>" not in body
+    # each row says where it sorts within a day (order added), so app.js can place it
+    assert re.search(rf'<li data-rank="0">\s*<a href="/recipe/{tacos}"', body)
+    assert re.search(rf'<li data-rank="2">\s*<a href="/recipe/{curry}"', body)
     # the copied text starts with the plan
     plan = "Mon: Soup\nWed: Tacos\nNo day: Curry"
     assert f"{plan}\n\nProduce\n" in body
@@ -797,11 +804,24 @@ def test_set_a_meals_day(client, conn):
 
 def test_set_day_rejects_bad_input(client, conn):
     tacos = make_recipe(conn, "Tacos")
+    fetch = {"X-Requested-With": "fetch"}
     for bad in ("7", "-1", "Monday", "1.5"):
-        assert client.post(f"/week/day/{tacos}", data={"day": bad}).status_code == 400
+        resp = client.post(f"/week/day/{tacos}", data={"day": bad}, headers=fetch)
+        assert resp.status_code == 400
     # not in this week (or no such recipe)
-    assert client.post(f"/week/day/{tacos}", data={"day": "1"}).status_code == 404
-    assert client.post("/week/day/999", data={"day": "1"}).status_code == 404
+    assert client.post(f"/week/day/{tacos}", data={"day": "1"}, headers=fetch).status_code == 404
+    assert client.post("/week/day/999", data={"day": "1"}, headers=fetch).status_code == 404
+
+
+def test_set_day_failure_without_js_is_a_plain_message(client, conn):
+    # Bug: without JS, a meal removed in another tab showed the raw JSON error.
+    tacos = make_recipe(conn, "Tacos")
+    for data in ({"day": "1"}, {"day": "Monday"}):
+        resp = client.post(f"/week/day/{tacos}?next=/week", data=data)
+        assert resp.status_code == 303 and resp.headers["location"] == "/week?day_failed=1"
+    recipes.add_to_week(conn, tacos)
+    body = client.get("/week?day_failed=1").text
+    assert "Couldn't set that day. The meal may have been taken off this week." in body
 
 
 def test_undo_puts_a_meal_back_on_its_day(client, conn):
@@ -816,9 +836,32 @@ def test_undo_puts_a_meal_back_on_its_day(client, conn):
 
 
 def test_undo_from_before_days_still_works(client, conn, settings):
-    # a token made by the previous release holds [recipe_id, added_at] with no day
+    # a token made by the previous release holds [recipe_id, added_at] and no days
     tacos = make_recipe(conn, "Tacos")
     serializer = client.app.state.auth.undo_serializer
     token = serializer.dumps({"s": {"meals": [[tacos, "x"]], "checked": []}, "m": "Removed."})
     assert client.post("/week/undo", data={"token": token}).headers["location"] == "/week"
     assert recipes.week_days(conn) == {tacos: None}
+
+
+def test_undo_token_is_readable_by_the_previous_release(client, conn):
+    # After an automatic rollback the old code reads meals as `for rid, added in ...`.
+    tacos = make_recipe(conn, "Tacos")
+    recipes.add_to_week(conn, tacos)
+    recipes.set_week_day(conn, tacos, 4)
+    resp = client.post(f"/week/remove/{tacos}?next=/week")
+    token = _undo_token(client.get(resp.headers["location"]).text)
+    data = client.app.state.auth.undo_serializer.loads(token)
+    assert [(int(rid), str(added)) for rid, added in data["s"]["meals"]]
+    assert data["s"]["days"] == [[tacos, 4]]
+
+
+def test_a_bad_day_in_an_undo_token_is_ignored(client, conn):
+    tacos = make_recipe(conn, "Tacos")
+    serializer = client.app.state.auth.undo_serializer
+    s = {"meals": [[tacos, "x"]], "days": [[tacos, 9]], "checked": []}
+    token = serializer.dumps({"s": s, "m": "Removed."})
+    assert (
+        client.post("/week/undo", data={"token": token}).headers["location"]
+        == "/week?undo_failed=1"
+    )

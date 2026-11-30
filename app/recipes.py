@@ -261,6 +261,12 @@ def set_week_day(conn: sqlite3.Connection, recipe_id: int, day: int | None) -> b
     return cur.rowcount > 0
 
 
+def week_added_order(conn: sqlite3.Connection) -> list[int]:
+    """Chosen meals in the order they were added: the order within each day."""
+    rows = conn.execute("SELECT recipe_id FROM week_selection ORDER BY added_at, recipe_id")
+    return [r["recipe_id"] for r in rows]
+
+
 def week_recipes(conn: sqlite3.Connection) -> list[Recipe]:
     return [r for rid in week_recipe_ids(conn) if (r := get_recipe(conn, rid))]
 
@@ -269,28 +275,35 @@ def week_snapshot(
     conn: sqlite3.Connection, recipe_ids: list[int] | None = None, with_checks: bool = False
 ) -> dict[str, list]:
     """What Undo needs to put the week back: the chosen meals (all, or just
-    `recipe_ids`) with when they were added and their day, so they keep their place, and
-    the ticks."""
+    `recipe_ids`) as [id, added_at], so they keep their place; their days as [id, day]
+    (meals with a day only); and the ticks.
+
+    Days have their own key, and meals stay two values, so the previous release can
+    still read the token after an automatic rollback (it ignores "days")."""
     rows = conn.execute("SELECT recipe_id, added_at, day FROM week_selection ORDER BY added_at")
-    meals = [
-        [r["recipe_id"], r["added_at"], r["day"]]
-        for r in rows
-        if recipe_ids is None or r["recipe_id"] in recipe_ids
-    ]
-    return {"meals": meals, "checked": sorted(checked_items(conn)) if with_checks else []}
+    chosen = [r for r in rows if recipe_ids is None or r["recipe_id"] in recipe_ids]
+    return {
+        "meals": [[r["recipe_id"], r["added_at"]] for r in chosen],
+        "days": [[r["recipe_id"], r["day"]] for r in chosen if r["day"] is not None],
+        "checked": sorted(checked_items(conn)) if with_checks else [],
+    }
 
 
 def restore_week(
-    conn: sqlite3.Connection, meals: list[tuple[int, str, int | None]], checked: list[str]
+    conn: sqlite3.Connection,
+    meals: list[tuple[int, str]],
+    checked: list[str],
+    days: dict[int, int] | None = None,
 ) -> None:
-    """Undo: put meals back at their old place and day, and re-tick items. Recipes
-    deleted since are skipped."""
+    """Undo: put meals back at their old place and day (from `days`; none if missing),
+    and re-tick items. Recipes deleted since are skipped."""
+    days = days or {}
     with transaction(conn):
-        for recipe_id, added_at, day in meals:
+        for recipe_id, added_at in meals:
             conn.execute(
                 "INSERT OR IGNORE INTO week_selection (recipe_id, added_at, day)"
                 " SELECT id, ?, ? FROM recipes WHERE id = ?",
-                (added_at, day, recipe_id),
+                (added_at, days.get(recipe_id), recipe_id),
             )
         for key in checked:
             set_checked(conn, key, True)

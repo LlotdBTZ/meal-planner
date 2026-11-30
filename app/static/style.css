@@ -501,10 +501,13 @@ legend {
 .meal-blank { display: grid; place-items: center; color: var(--muted); font-weight: 800; }
 .meals form { margin: 0; }
 .meals .remove { margin-right: -0.6rem; }
-.meals a { min-width: 0; }
-.meal-name { overflow-wrap: anywhere; }
+/* the name gets at least ~10rem; if the picker (and Set, without JS) won't fit
+   beside it, they wrap onto a second line instead of squeezing the name */
+.meals > li { flex-wrap: wrap; }
+.meals a { min-width: 0; flex-basis: 10rem; }
+.meal-name { overflow-wrap: break-word; min-width: 0; }
 .day-head { margin: 1.25rem 0 0.1rem; }
-.meal-day { display: flex; gap: 0.4rem; margin-left: 0.5rem; }
+.meals .meal-day { display: flex; gap: 0.4rem; margin-left: 0.5rem; }
 .meal-day select {
   width: auto; padding: 0.4rem 0.6rem;
   background: var(--surface-2); border-color: transparent;

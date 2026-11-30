@@ -178,9 +178,14 @@ without grocery-store integration.
   are grouped under day headings, Monday first, with "No day yet" last; days
   with no meals aren't shown. Meals added from Recipes start with no day.
   With JavaScript the day saves as soon as it's picked and the meal moves under
-  its new heading, keeping focus on the picker (a failed save puts it back and
-  says so); without it, a **Set** button beside the picker submits it. Undo
-  puts a meal back on its day. The grocery list is still one list for the
+  its new heading (in the order meals were added), keeping focus on the picker,
+  and a status line says "Moved Tacos to Wednesday." Quick changes save one at
+  a time, so the last pick wins. A failed save puts the meal back and says why
+  (Wi-Fi, or "refresh the page" if the meal left this week elsewhere). Without
+  JavaScript, a **Set** button beside the picker submits it (app.js hides it),
+  and a day that can't be set shows a plain message at the top. Undo puts a
+  meal back on its day; its token keeps days in their own key, so the previous
+  release can still read it after a rollback. The grocery list is still one list for the
   whole week.
 
 #### 6.1.1 Cook Mode (recipe page)

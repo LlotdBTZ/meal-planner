@@ -7,103 +7,200 @@ import { FakeElement, loadApp } from "./harness.mjs";
 
 const SAVED = { ok: true, status: 204, redirected: false, url: "http://meals/week/day/1" };
 const LOGGED_OUT = { ok: true, status: 200, redirected: true, url: "http://meals/login?next=%2Fweek" };
+const GONE = { ok: false, status: 404, redirected: false, url: "http://meals/week/day/1" };
 
-/** A meal row as week.html renders it: li > form[data-day] > select, plus its name. */
-function meal(id, name, day) {
+/** A meal row as week.html renders it: li[data-rank] > form[data-day] > select, + name. */
+function meal(id, name, day, rank) {
   const select = new FakeElement({ value: day });
   select.dataset.saved = day;
   const form = new FakeElement({ attrs: { "data-day": "" }, children: { select } });
   form.action = `/week/day/${id}?next=/week`;
-  const li = new FakeElement({ tag: "li", children: { form } });
-  li.nameEl = new FakeElement({ text: name });
+  const nameEl = new FakeElement({ text: name });
+  const li = new FakeElement({ tag: "li", children: { form, ".meal-name": nameEl } });
+  li.dataset.rank = String(rank);
+  li.nameEl = nameEl;
   return { li, select, name };
 }
 
 /** A day group (key "" = no day yet) whose meal names are read from its live list. */
-function group(key, short, meals) {
+function group(key, short, heading, meals) {
   const ul = new FakeElement({ nodes: meals.map((m) => m.li) });
-  const g = new FakeElement({ attrs: { "data-day-group": key }, children: { ul }, hidden: !meals.length });
+  const h3 = new FakeElement({ text: heading });
+  const g = new FakeElement({ attrs: { "data-day-group": key }, children: { ul, h3 }, hidden: !meals.length });
   g.dataset.dayGroup = key;
   g.dataset.short = short;
   g.querySelectorAll = (sel) => (sel === ".meal-name" ? ul.childNodes.map((li) => li.nameEl) : []);
   return g;
 }
 
-function weekPage(fetchResult) {
-  const tacos = meal(1, "Tacos", "0");
-  const soup = meal(2, "Soup", "");
-  const groups = [group("0", "Mon", [tacos]), group("2", "Wed", []), group("", "No day", [soup])];
-  const area = new FakeElement({ value: "Mon: Tacos\nNo day: Soup\n\nProduce\nonion" });
-  area.dataset.plan = "Mon: Tacos\nNo day: Soup";
+/** A fetch whose answers the test controls, one call at a time. */
+function controlledFetch() {
+  const calls = [];
+  const fetch = (url, opts) => new Promise((resolve, reject) => {
+    calls.push({ url, day: opts.body.data.get("day"), resolve, reject });
+  });
+  return { fetch, calls };
+}
+
+function weekPage(fetch) {
+  const tacos = meal(1, "Tacos", "0", 1);
+  const soup = meal(2, "Soup", "", 0);
+  const curry = meal(3, "Curry", "2", 2);
+  const groups = [
+    group("0", "Mon", "Monday", [tacos]),
+    group("2", "Wed", "Wednesday", [curry]),
+    group("4", "Fri", "Friday", []),
+    group("", "No day", "No day yet", [soup]),
+  ];
+  const area = new FakeElement({ value: "" });
+  area.dataset.plan = "Mon: Tacos\nWed: Curry\nNo day: Soup";
   const aisle = new FakeElement({
     children: { h3: new FakeElement({ text: "Produce" }) },
     all: { '.check[aria-checked="false"] .line': [new FakeElement({ text: "onion" })] },
   });
   const toast = new FakeElement({ hidden: true });
-  const calls = [];
+  const setButtons = [new FakeElement(), new FakeElement()];
   const location = { pathname: "/week", search: "", href: "" };
   const elements = { "[data-notes-text]": area, "[data-toast]": toast };
   for (const g of groups) elements[`[data-day-group="${g.dataset.dayGroup}"]`] = g;
   const page = loadApp({
     elements,
-    all: { "[data-day-group]": groups, ".aisle": [aisle] },
-    fetch: async (url) => { calls.push(url); return fetchResult(); },
+    all: { "[data-day-group]": groups, ".aisle": [aisle], "[data-day-set]": setButtons },
+    fetch,
     location,
   });
   const pick = (m, day) => { m.select.value = day; return page.document.dispatch("change", m.select); };
-  return { ...page, tacos, soup, groups, area, toast, calls, location, pick };
+  return { ...page, tacos, soup, curry, groups, area, toast, location, pick, setButtons };
 }
 
 const names = (g) => g.querySelectorAll(".meal-name").map((n) => n.textContent);
 
-test("picking a day saves it and moves the meal under that day", async () => {
-  const { pick, soup, groups: [mon, wed, none], area, calls, toast, flush } = weekPage(() => SAVED);
-  await pick(soup, "2");
+test("the Set buttons are hidden: a day saves as soon as it's picked", () => {
+  const { setButtons } = weekPage(async () => SAVED);
+  assert.ok(setButtons.every((b) => b.hidden));
+});
+
+test("picking a day saves it, moves the meal under that day, and says so", async () => {
+  const { fetch, calls } = controlledFetch();
+  const { pick, soup, groups: [mon, wed, , none], area, toast, flush } = weekPage(fetch);
+  pick(soup, "2");
   await flush();
-  assert.deepEqual(calls, ["/week/day/2?next=/week"]);
-  assert.deepEqual(names(wed), ["Soup"]);
-  assert.equal(wed.hidden, false, "Wednesday shows now it has a meal");
+  assert.deepEqual(calls.map((c) => [c.url, c.day]), [["/week/day/2?next=/week", "2"]]);
+  // moved straight away, in its place by order added (Soup was added before Curry)
+  assert.deepEqual(names(wed), ["Soup", "Curry"]);
+  assert.equal(wed.hidden, false);
   assert.equal(none.hidden, true, "No day yet hides once it's empty");
   assert.equal(mon.hidden, false);
   assert.equal(soup.select.focused, true, "focus stays on the picker after the move");
+  assert.equal(area.value, "Mon: Tacos\nWed: Soup, Curry\n\nProduce\nonion");
+  calls[0].resolve(SAVED);
+  await flush();
   assert.equal(soup.select.dataset.saved, "2");
-  assert.equal(area.value, "Mon: Tacos\nWed: Soup\n\nProduce\nonion");
-  assert.equal(toast.hidden, true);
+  // announced for screen readers (the toast is role="status")
+  assert.equal(toast.hidden, false);
+  assert.equal(toast.textContent, "Moved Soup to Wednesday.");
+});
+
+test("a meal moved later in the order goes after the earlier ones", async () => {
+  const { pick, curry, groups: [mon], flush } = weekPage(async () => SAVED);
+  await pick(curry, "0");
+  await flush();
+  assert.deepEqual(names(mon), ["Tacos", "Curry"]);
 });
 
 test("taking every meal off its day drops the plan from the copied list", async () => {
-  const { pick, tacos, groups: [mon, , none], area, flush } = weekPage(() => SAVED);
+  const { pick, tacos, curry, groups: [mon, , , none], area, toast, flush } = weekPage(async () => SAVED);
   await pick(tacos, "");
+  await pick(curry, "");
   await flush();
   assert.equal(mon.hidden, true);
-  assert.deepEqual(names(none), ["Soup", "Tacos"]);
+  assert.deepEqual(names(none), ["Soup", "Tacos", "Curry"]);
   assert.equal(area.value, "Produce\nonion");
+  assert.equal(toast.textContent, "Curry has no day now.");
 });
 
 test("a failed save puts the meal back and says so", async () => {
-  const { pick, soup, groups: [, wed, none], area, toast, flush } = weekPage(() => {
+  const { pick, soup, groups: [, wed, , none], area, toast, flush } = weekPage(async () => {
     throw new TypeError("Load failed");
   });
   await pick(soup, "2");
   await flush();
   assert.deepEqual(names(none), ["Soup"]);
   assert.equal(none.hidden, false);
-  assert.equal(wed.hidden, true);
+  assert.deepEqual(names(wed), ["Curry"]);
   assert.equal(soup.select.value, "", "the picker shows the saved day again");
-  assert.equal(area.value, "Mon: Tacos\nNo day: Soup\n\nProduce\nonion");
-  assert.match(toast.textContent, /Couldn't save that/);
+  assert.equal(area.value, "Mon: Tacos\nWed: Curry\nNo day: Soup\n\nProduce\nonion");
+  assert.match(toast.textContent, /Couldn't save that. Check your Wi-Fi/);
+});
+
+test("a change the server refuses doesn't blame the Wi-Fi", async () => {
+  // e.g. the meal was taken off this week in another tab
+  const { pick, soup, toast, flush } = weekPage(async () => GONE);
+  await pick(soup, "2");
+  await flush();
+  assert.equal(soup.select.value, "");
+  assert.equal(toast.textContent, "Couldn't set that day. Refresh the page to see this week.");
 });
 
 test("a save after the login expired goes to the login page", async () => {
-  const { pick, soup, location, flush } = weekPage(() => LOGGED_OUT);
+  const { pick, soup, location, flush } = weekPage(async () => LOGGED_OUT);
   await pick(soup, "2");
   await flush();
   assert.equal(location.href, "/login?next=%2Fweek");
   assert.equal(soup.select.value, "");
 });
 
+// Bug: quick changes (arrow keys fire a change per step on desktop) sent overlapping
+// saves. They could land out of order, and a slow failure rolled back to a stale day.
+test("quick changes save one at a time and only the latest pick is sent next", async () => {
+  const { fetch, calls } = controlledFetch();
+  const { pick, soup, groups: [, , fri], flush } = weekPage(fetch);
+  pick(soup, "0");
+  await flush(); // the first save is on its way
+  pick(soup, "2");
+  pick(soup, "4");
+  await flush();
+  assert.equal(calls.length, 1, "the next save waits for this one");
+  calls[0].resolve(SAVED);
+  await flush();
+  assert.deepEqual(calls.map((c) => c.day), ["0", "4"], "Wed was overtaken before it was sent");
+  calls[1].resolve(SAVED);
+  await flush();
+  assert.equal(soup.select.dataset.saved, "4");
+  assert.deepEqual(names(fri), ["Soup"]);
+});
+
+test("an older save failing doesn't undo a newer pick", async () => {
+  const { fetch, calls } = controlledFetch();
+  const { pick, soup, groups: [, , fri, none], toast, flush } = weekPage(fetch);
+  pick(soup, "0");
+  await flush();
+  pick(soup, "4");
+  await flush();
+  calls[0].reject(new TypeError("Load failed"));
+  await flush();
+  assert.deepEqual(names(fri), ["Soup"], "still where the user put it");
+  assert.equal(soup.select.value, "4");
+  assert.equal(toast.hidden, true);
+  calls[1].reject(new TypeError("Load failed"));
+  await flush();
+  // the newest pick failed too: back to the last day that was saved
+  assert.deepEqual(names(none), ["Soup"]);
+  assert.equal(soup.select.value, "");
+});
+
+test("picks made together send only the last one", async () => {
+  const { fetch, calls } = controlledFetch();
+  const { pick, soup, flush } = weekPage(fetch);
+  pick(soup, "0");
+  pick(soup, "4");
+  await flush();
+  assert.deepEqual(calls.map((c) => c.day), ["4"]);
+});
+
 test("other changes on the page are left alone", async () => {
-  const { document, calls, flush } = weekPage(() => SAVED);
+  const { fetch, calls } = controlledFetch();
+  const { document, flush } = weekPage(fetch);
   await document.dispatch("change", new FakeElement({ value: "x" }));
   await flush();
   assert.deepEqual(calls, []);

@@ -224,16 +224,18 @@ def _read_undo(request: Request, token: str) -> dict[str, Any] | None:
     """The token's contents if it's genuine, recent and well-formed, else None."""
     try:
         data = get_auth(request).undo_serializer.loads(token, max_age=UNDO_MAX_AGE)
-        # [recipe_id, added_at, day]; tokens from before days have no day
-        meals = [_undo_meal(*meal) for meal in data["s"]["meals"]]
+        meals = [(int(rid), str(added)) for rid, added in data["s"]["meals"]]
+        # [recipe_id, day] pairs; tokens from before days have none
+        days = {int(rid): _parse_day(day) for rid, day in data["s"].get("days", [])}
         checked = [str(key)[:200] for key in data["s"]["checked"]]
-        return {"meals": meals, "checked": checked, "message": str(data["m"])}
+        return {
+            "meals": meals,
+            "days": {rid: day for rid, day in days.items() if day is not None},
+            "checked": checked,
+            "message": str(data["m"]),
+        }
     except (BadSignature, KeyError, TypeError, ValueError):
         return None
-
-
-def _undo_meal(recipe_id: Any, added_at: Any, day: Any = None) -> tuple[int, str, int | None]:
-    return int(recipe_id), str(added_at), _parse_day(day)
 
 
 def _parse_day(value: Any) -> int | None:
@@ -251,12 +253,14 @@ def week_undo(request: Request, conn: Db, token: str = Form("")) -> Response:
     undo = _read_undo(request, token)
     if undo is None:
         return RedirectResponse("/week?undo_failed=1", 303)
-    recipes.restore_week(conn, undo["meals"], undo["checked"])
+    recipes.restore_week(conn, undo["meals"], undo["checked"], undo["days"])
     return RedirectResponse("/week", 303)
 
 
 @router.get("/week")
-def week(request: Request, conn: Db, undo: str = "", undo_failed: str = "") -> Response:
+def week(
+    request: Request, conn: Db, undo: str = "", undo_failed: str = "", day_failed: str = ""
+) -> Response:
     undo_notice = _read_undo(request, undo) if undo else None
     if undo_notice:
         undo_notice["token"] = undo
@@ -277,6 +281,8 @@ def week(request: Request, conn: Db, undo: str = "", undo_failed: str = "") -> R
     for m, day in planned:
         day_groups[len(recipes.DAYS) if day is None else day]["meals"].append((m, day))
     plan = plan_text((m.name, day) for m, day in planned)
+    # where each meal sorts within its day, so app.js can put a moved meal in its place
+    rank = {rid: i for i, rid in enumerate(recipes.week_added_order(conn))}
     return render(
         request,
         conn,
@@ -285,6 +291,7 @@ def week(request: Request, conn: Db, undo: str = "", undo_failed: str = "") -> R
             "meals": meals,
             "day_groups": day_groups,
             "day_names": recipes.DAYS,
+            "rank": rank,
             "sections": sections,
             "checked": checked,
             "plan_text": plan,
@@ -293,6 +300,7 @@ def week(request: Request, conn: Db, undo: str = "", undo_failed: str = "") -> R
             "show_sources": len(meals) > 1,
             "undo": undo_notice,
             "undo_failed": bool(undo_failed),
+            "day_failed": bool(day_failed),
         },
     )
 
@@ -306,14 +314,19 @@ def week_add(request: Request, conn: Db, recipe_id: int) -> Response:
 
 @router.post("/week/day/{recipe_id}")
 def week_day(request: Request, conn: Db, recipe_id: int, day: str = Form("")) -> Response:
-    """Put a chosen meal on a day of the week, or on no day (design 6.1)."""
+    """Put a chosen meal on a day of the week, or on no day (design 6.1). A day that
+    can't be set is 400/404 for app.js, and a plain message on This week without it."""
     try:
         parsed = _parse_day(day)
+        saved = recipes.set_week_day(conn, recipe_id, parsed)
+        status = 200 if saved else 404
     except ValueError:
-        raise HTTPException(status_code=400, detail="Pick a day of the week") from None
-    if not recipes.set_week_day(conn, recipe_id, parsed):
-        raise HTTPException(status_code=404, detail="That meal isn't in this week")
-    return back(request, "/week")
+        status = 400
+    if status == 200:
+        return back(request, "/week")
+    if _is_fetch(request):
+        return Response(status_code=status)
+    return RedirectResponse("/week?day_failed=1", 303)
 
 
 @router.post("/week/remove/{recipe_id}")

@@ -207,7 +207,22 @@ def test_undo_snapshot_keeps_the_day(conn):
     a = recipes.create_recipe(conn, Recipe(name="A", ingredients=[]))
     recipes.add_to_week(conn, a)
     recipes.set_week_day(conn, a, 3)
+    b = recipes.create_recipe(conn, Recipe(name="B", ingredients=[]))
+    recipes.add_to_week(conn, b)
     snapshot = recipes.week_snapshot(conn)
+    # Bug: meals were [id, added_at, day], which the previous release can't read after
+    # a rollback. Meals stay [id, added_at]; days go in their own key, which it ignores.
+    assert all(len(meal) == 2 for meal in snapshot["meals"])
+    assert snapshot["days"] == [[a, 3]]
     recipes.clear_week(conn)
-    recipes.restore_week(conn, snapshot["meals"], [])
-    assert recipes.week_days(conn) == {a: 3}
+    recipes.restore_week(conn, snapshot["meals"], [], dict(snapshot["days"]))
+    assert recipes.week_days(conn) == {a: 3, b: None}
+
+
+def test_week_added_order(conn):
+    a = recipes.create_recipe(conn, Recipe(name="A", ingredients=[]))
+    b = recipes.create_recipe(conn, Recipe(name="B", ingredients=[]))
+    recipes.add_to_week(conn, b)
+    recipes.add_to_week(conn, a)
+    recipes.set_week_day(conn, a, 0)
+    assert recipes.week_added_order(conn) == [b, a]  # ignores days

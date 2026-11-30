@@ -63,7 +63,7 @@ MIGRATIONS: list[str] = [
     # 2: which day of the week each chosen meal is for (0 = Monday … 6 = Sunday,
     # NULL = no day yet). Additive, so the previous release still runs.
     """
-    ALTER TABLE week_selection ADD COLUMN day INTEGER;
+    ALTER TABLE week_selection ADD COLUMN day INTEGER CHECK (day BETWEEN 0 AND 6);
     """,
 ]
 
