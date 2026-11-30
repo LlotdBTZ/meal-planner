@@ -15,23 +15,41 @@
 </div>
 {% elif undo_failed %}
 <div class="notice" role="status">Too late to undo that.</div>
+{% elif day_failed %}
+<div class="notice" role="status">{{ day_failed }}</div>
 {% endif %}
 
 {% if meals %}
 <div class="week-layout">
 <section class="week-meals" aria-label="Meals">
 <h2 class="eyebrow">{{ meals|length }} {{ "meal" if meals|length == 1 else "meals" }}</h2>
+{# One group per day, Monday first, then "No day yet". Empty days stay hidden;
+   app.js moves a meal into its new day's group when the day is changed. #}
+{% for g in day_groups %}
+<div class="day-group" data-day-group="{{ g.key }}" data-short="{{ g.short }}"{% if not g.meals %} hidden{% endif %}>
+<h3 class="day-head">{{ g.name }}</h3>
 <ul class="meals group">
-  {% for m in meals %}
-  <li>
+  {% for m, day in g.meals %}
+  <li data-rank="{{ rank[m.id] }}">
     <a href="/recipe/{{ m.id }}">
       {% if m.thumbnail_path %}
       <img src="/thumbs/{{ m.thumbnail_path }}" alt="" loading="lazy" style="view-transition-name: photo-{{ m.id }}">
       {% else %}
       <span class="meal-blank" aria-hidden="true">{{ m.name[:1] }}</span>
       {% endif %}
-      <span>{{ m.name }}</span>
+      <span class="meal-name">{{ m.name }}</span>
     </a>
+    <form method="post" action="/week/day/{{ m.id }}?next=/week" class="meal-day" data-day>
+      <label class="visually-hidden" for="day-{{ m.id }}">Day for {{ m.name }}</label>
+      <select id="day-{{ m.id }}" name="day" data-saved="{{ '' if day is none else day }}">
+        <option value=""{% if day is none %} selected{% endif %}>No day</option>
+        {% for name in day_names %}
+        <option value="{{ loop.index0 }}"{% if day == loop.index0 %} selected{% endif %}>{{ name[:3] }}</option>
+        {% endfor %}
+      </select>
+      {# Without app.js this button saves the day; app.js hides it and saves on change. #}
+      <button type="submit" class="quiet" data-day-set aria-label="Set day for {{ m.name }}">Set</button>
+    </form>
     <form method="post" action="/week/remove/{{ m.id }}?next=/week">
       <button type="submit" class="remove" aria-label="Remove {{ m.name }} from this week">
         <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></svg>
@@ -40,6 +58,8 @@
   </li>
   {% endfor %}
 </ul>
+</div>
+{% endfor %}
 </section>
 
 <section class="week-list" aria-labelledby="list-head">
@@ -74,7 +94,7 @@
 </form>
 
 <div class="action-bar copy-bar">
-  <textarea class="visually-hidden" data-notes-text readonly aria-hidden="true" tabindex="-1">{{ notes_text }}</textarea>
+  <textarea class="visually-hidden" data-notes-text data-plan="{{ plan_text }}" readonly aria-hidden="true" tabindex="-1">{{ notes_text }}</textarea>
   <p class="toast" data-toast role="status" hidden></p>
   {# app.js reveals Share and makes Copy the quiet button where the Web Share API exists (HTTPS). #}
   <div class="bar-buttons">

@@ -22,6 +22,7 @@ async function post(form, body = new FormData(form)) {
   }
   if (resp.status === 204) return resp;
   const error = new Error(`HTTP ${resp.status}`);
+  error.status = resp.status;
   error.loggedOut = resp.redirected && new URL(resp.url).pathname === "/login";
   throw error;
 }
@@ -118,13 +119,113 @@ document.addEventListener("submit", async (event) => {
     await post(form, data);
   } catch (error) {
     setTicked(button, !ticking);
-    if (error.loggedOut) {
-      window.location.href = `/login?next=${encodeURIComponent(location.pathname + location.search)}`;
-    } else {
-      showToast("Couldn't save that. Check your Wi-Fi and try again.");
-    }
+    saveFailed(error);
   }
 });
+
+// After a save that didn't happen: log in again if the login expired, else say so.
+function saveFailed(error) {
+  if (error.loggedOut) {
+    window.location.href = `/login?next=${encodeURIComponent(location.pathname + location.search)}`;
+  } else {
+    showToast("Couldn't save that. Check your Wi-Fi and try again.");
+  }
+}
+
+// --- This week: pick a day for each meal (design 6.1) ----------------------------
+// The day saves as soon as it's picked, so the Set buttons (for when this file doesn't
+// run) are hidden, and the meal moves under that day's heading straight away.
+document.querySelectorAll("[data-day-set]").forEach((button) => { button.hidden = true; });
+
+// Whether the last input was the keyboard rather than a tap or click.
+let keyboardInput = false;
+document.addEventListener("keydown", () => { keyboardInput = true; }, true);
+document.addEventListener("pointerdown", () => { keyboardInput = false; }, true);
+
+document.addEventListener("change", (event) => {
+  const select = event.target;
+  const form = select.closest?.("[data-day]");
+  if (!form) return undefined;
+  const meal = form.closest("li");
+  const day = select.value;
+  const pick = (select._picks = (select._picks ?? 0) + 1);
+  // Moving the row drops focus. Put it back for keyboard users, who'd lose their place;
+  // not after a tap, as focusing a select on iPhone can open its picker again.
+  const refocus = keyboardInput && document.activeElement === select;
+  moveMeal(meal, day);
+  if (refocus) select.focus();
+  // One save at a time per meal, in the order picked, so they can't land out of order
+  // (arrow keys on a desktop select fire a change per step). An error in one save
+  // mustn't stop the ones after it.
+  select._saving = (select._saving ?? Promise.resolve())
+    .catch(() => {})
+    .then(() => saveDay(form, select, meal, day, pick));
+  return select._saving.catch((error) => console.error(error));
+});
+
+async function saveDay(form, select, meal, day, pick) {
+  const latest = () => pick === select._picks;
+  if (!latest()) return; // overtaken by a newer pick before it was sent
+  const data = new FormData(form);
+  data.set("day", day);
+  try {
+    await post(form, data);
+    select.dataset.saved = day;
+    if (!latest()) return;
+    const name = meal.querySelector(".meal-name").textContent.trim();
+    const heading = document.querySelector(`[data-day-group="${day}"]`).querySelector("h3").textContent.trim();
+    showToast(day === "" ? `${name} has no day now.` : `Moved ${name} to ${heading}.`);
+  } catch (error) {
+    if (!latest()) return; // a newer pick is on its way; it decides where the meal ends up
+    if (error.status === undefined) {
+      // No answer (timed out or lost the connection): the server may have saved it, so
+      // putting the meal back could be wrong too. Leave it and say what to do.
+      showToast("Couldn't tell if that saved. Check your Wi-Fi, then refresh the page.");
+      return;
+    }
+    // The server answered without saving: put the meal back on its saved day.
+    select.value = select.dataset.saved;
+    moveMeal(meal, select.dataset.saved); // no focus: the user may have moved on
+    if (error.status >= 400 && error.status < 500) {
+      showToast("Couldn't set that day. Refresh the page to see this week."); // e.g. taken off this week elsewhere
+    } else {
+      saveFailed(error);
+    }
+  }
+}
+
+// Move a meal's row into the group for `day` ("" = no day yet), in its place by the
+// order meals were added (data-rank, as the server sorts them), show that group, hide
+// the one it left if that's now empty.
+function moveMeal(meal, day) {
+  const from = meal.closest("[data-day-group]");
+  const to = document.querySelector(`[data-day-group="${day}"]`);
+  if (!to || to === from) return;
+  const list = to.querySelector("ul");
+  const rank = Number(meal.dataset.rank);
+  const next = [...list.childNodes].find((n) => n.dataset && Number(n.dataset.rank) > rank);
+  list.insertBefore(meal, next ?? null);
+  to.hidden = false;
+  from.hidden = !from.querySelector("ul").lastElementChild;
+  updatePlanText();
+}
+
+// The plan above the copied list ("Mon: Tacos"), rebuilt from the page like the list
+// itself; empty until a meal has a day. Matches app/listtext.py plan_text().
+function updatePlanText() {
+  const area = document.querySelector("[data-notes-text]");
+  if (!area) return;
+  const out = [];
+  let anyDay = false;
+  document.querySelectorAll("[data-day-group]").forEach((group) => {
+    const names = [...group.querySelectorAll(".meal-name")].map((n) => n.textContent.trim());
+    if (!names.length) return;
+    if (group.dataset.dayGroup !== "") anyDay = true;
+    out.push(`${group.dataset.short}: ${names.join(", ")}`);
+  });
+  area.dataset.plan = anyDay ? out.join("\n") : "";
+  updateNotesText();
+}
 
 function setTicked(button, ticked) {
   button.setAttribute("aria-checked", String(ticked));
@@ -140,7 +241,8 @@ function updateNotesText() {
     const lines = [...aisle.querySelectorAll('.check[aria-checked="false"] .line')].map((l) => l.textContent.trim());
     if (lines.length) out.push(aisle.querySelector("h3").textContent.trim(), ...lines);
   });
-  area.value = out.join("\n");
+  // the plan only comes with a list: with everything ticked there's nothing to copy
+  area.value = out.length ? [area.dataset.plan, out.join("\n")].filter(Boolean).join("\n\n") : "";
 }
 
 // --- Confirm destructive actions --------------------------------------------------

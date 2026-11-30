@@ -749,3 +749,168 @@ def test_recipe_layout_depends_on_photo(client, conn):
     without = make_recipe(conn, "Plain Toast")
     assert "has-photo" in client.get(f"/recipe/{with_photo}").text
     assert "has-photo" not in client.get(f"/recipe/{without}").text
+
+
+# --- Days of the week (design 6.1) ---------------------------------------------------
+
+
+def test_week_groups_meals_by_day(client, conn):
+    tacos, soup, curry = (make_recipe(conn, n) for n in ("Tacos", "Soup", "Curry"))
+    for rid in (tacos, soup, curry):
+        recipes.add_to_week(conn, rid)
+    body = client.get("/week").text
+    # every meal has a day picker (labelled for screen readers), set to "No day" for now
+    assert f'<label class="visually-hidden" for="day-{tacos}">Day for Tacos</label>' in body
+    assert body.count('<option value="" selected>No day</option>') == 3
+    assert "Mon: " not in body, "no plan in the copied text until a meal has a day"
+
+    recipes.set_week_day(conn, soup, 0)
+    recipes.set_week_day(conn, tacos, 2)
+    body = client.get("/week").text
+    # only the days with meals show, in order, and meals with no day yet come last
+    monday, wednesday, no_day = (
+        body.index(f'<h3 class="day-head">{d}</h3>') for d in ("Monday", "Wednesday", "No day yet")
+    )
+    assert monday < body.index(">Soup<") < wednesday < body.index(">Tacos<") < no_day
+    assert no_day < body.index(">Curry<")
+    # empty days are hidden (app.js shows one when a meal moves into it)
+    assert re.search(r'data-day-group="1" data-short="Tue" hidden>', body)
+    assert not re.search(r'data-day-group="0" data-short="Mon" hidden>', body)
+    assert '<option value="2" selected>Wed</option>' in body
+    # Bug: the Set button was in <noscript>, so if app.js failed to run there was no
+    # way to save a day. It's always there; app.js hides it.
+    # named per meal for screen readers, like Remove
+    set_tacos = '<button type="submit" class="quiet" data-day-set aria-label="Set day for Tacos">'
+    assert set_tacos in body
+    assert body.count("data-day-set ") == 3
+    assert "<noscript>" not in body
+    # each row says where it sorts within a day (order added), so app.js can place it
+    assert re.search(rf'<li data-rank="0">\s*<a href="/recipe/{tacos}"', body)
+    assert re.search(rf'<li data-rank="2">\s*<a href="/recipe/{curry}"', body)
+    # the copied text starts with the plan
+    plan = "Mon: Soup\nWed: Tacos\nNo day: Curry"
+    assert f"{plan}\n\nProduce\n" in body
+    assert f'data-plan="{plan}"' in body
+    # Bug: with everything ticked, the plan alone was copied, so "Nothing to copy"
+    # never showed. The plan only comes with a list.
+    for key in ("beef chuck", "onion"):
+        recipes.set_checked(conn, key, True)
+    body = client.get("/week").text
+    assert re.search(r"data-notes-text[^>]*readonly[^>]*></textarea>", body)
+
+
+def test_set_a_meals_day(client, conn):
+    tacos = make_recipe(conn, "Tacos")
+    recipes.add_to_week(conn, tacos)
+    resp = client.post(f"/week/day/{tacos}?next=/week", data={"day": "5"})
+    assert resp.status_code == 303 and resp.headers["location"] == "/week"
+    assert recipes.week_days(conn) == {tacos: 5}
+    fetch = {"X-Requested-With": "fetch"}
+    resp = client.post(f"/week/day/{tacos}", data={"day": ""}, headers=fetch)
+    assert resp.status_code == 204
+    assert recipes.week_days(conn) == {tacos: None}
+
+
+def test_set_day_rejects_bad_input(client, conn):
+    tacos = make_recipe(conn, "Tacos")
+    fetch = {"X-Requested-With": "fetch"}
+    # Bug: int() also took " 3", "+3", "03" and other scripts' digits ("٣")
+    for bad in ("7", "-1", "Monday", "1.5", " 3", "+3", "03", "٣", "3 "):
+        resp = client.post(f"/week/day/{tacos}", data={"day": bad}, headers=fetch)
+        assert resp.status_code == 400
+    # not in this week (or no such recipe)
+    assert client.post(f"/week/day/{tacos}", data={"day": "1"}, headers=fetch).status_code == 404
+    assert client.post("/week/day/999", data={"day": "1"}, headers=fetch).status_code == 404
+
+
+def test_toggling_a_meal_off_and_on_from_recipes_starts_with_no_day(client, conn):
+    tacos = make_recipe(conn, "Tacos")
+    recipes.add_to_week(conn, tacos)
+    recipes.set_week_day(conn, tacos, 2)
+    client.post(f"/week/remove/{tacos}?next=/")
+    client.post(f"/week/add/{tacos}?next=/")
+    assert recipes.week_days(conn) == {tacos: None}
+
+
+def test_day_picker_focus_is_visible():
+    # Bug: `.meal-day select { border-color: transparent }` beat `select:focus`, leaving
+    # only a faint halo on focus.
+    css = (STATIC_DIR / "style.css").read_text()
+    assert re.search(
+        r"\.meal-day select:focus-visible\s*\{[^}]*outline: 3px solid var\(--focus\)", css
+    )
+
+
+def test_set_day_failure_without_js_is_a_plain_message(client, conn):
+    # Bug: without JS, a meal removed in another tab showed the raw JSON error.
+    tacos = make_recipe(conn, "Tacos")
+    resp = client.post(f"/week/day/{tacos}?next=/week", data={"day": "1"})
+    assert resp.status_code == 303 and resp.headers["location"] == "/week?day_failed=gone"
+    recipes.add_to_week(conn, tacos)
+    body = html.unescape(client.get("/week?day_failed=gone").text)
+    assert "Couldn't set that day. The meal may have been taken off this week." in body
+    # Bug: a bad day value said the meal had been taken off, though it's right there.
+    resp = client.post(f"/week/day/{tacos}?next=/week", data={"day": "Monday"})
+    assert resp.headers["location"] == "/week?day_failed=bad"
+    body = html.unescape(client.get("/week?day_failed=bad").text)
+    assert "Couldn't set that day. Pick one from the list and try again." in body
+    assert "taken off" not in body
+
+
+def test_days_dont_change_the_grocery_list(client, conn):
+    # Bug: the list was combined in day order, so picking a day reordered which meals
+    # need each item ("Soup, Tacos"), which app.js can't show until a reload.
+    tacos = make_recipe(conn, "Tacos")
+    soup = recipes.create_recipe(
+        conn, Recipe(name="Soup", ingredients=[Ingredient(item="onion", quantity=1)])
+    )
+    recipes.add_to_week(conn, tacos)
+    recipes.add_to_week(conn, soup)
+    before = client.get("/week").text.split('class="week-list"')[1]
+    recipes.set_week_day(conn, soup, 0)
+    after = client.get("/week").text.split('class="week-list"')[1]
+    assert '<small class="line-from">Tacos, Soup</small>' in after
+    assert before.split("<textarea")[0] == after.split("<textarea")[0]
+
+
+def test_undo_puts_a_meal_back_on_its_day(client, conn):
+    tacos = make_recipe(conn, "Tacos")
+    recipes.add_to_week(conn, tacos)
+    recipes.set_week_day(conn, tacos, 6)
+    resp = client.post(f"/week/remove/{tacos}?next=/week")
+    client.post(
+        "/week/undo", data={"token": _undo_token(client.get(resp.headers["location"]).text)}
+    )
+    assert recipes.week_days(conn) == {tacos: 6}
+
+
+def test_undo_from_before_days_still_works(client, conn, settings):
+    # a token made by the previous release holds [recipe_id, added_at] and no days
+    tacos = make_recipe(conn, "Tacos")
+    serializer = client.app.state.auth.undo_serializer
+    token = serializer.dumps({"s": {"meals": [[tacos, "x"]], "checked": []}, "m": "Removed."})
+    assert client.post("/week/undo", data={"token": token}).headers["location"] == "/week"
+    assert recipes.week_days(conn) == {tacos: None}
+
+
+def test_undo_token_is_readable_by_the_previous_release(client, conn):
+    # After an automatic rollback the old code reads meals as `for rid, added in ...`.
+    tacos = make_recipe(conn, "Tacos")
+    recipes.add_to_week(conn, tacos)
+    recipes.set_week_day(conn, tacos, 4)
+    resp = client.post(f"/week/remove/{tacos}?next=/week")
+    token = _undo_token(client.get(resp.headers["location"]).text)
+    data = client.app.state.auth.undo_serializer.loads(token)
+    assert [(int(rid), str(added)) for rid, added in data["s"]["meals"]]
+    assert data["s"]["days"] == [[tacos, 4]]
+
+
+def test_a_bad_day_in_an_undo_token_is_ignored(client, conn):
+    tacos = make_recipe(conn, "Tacos")
+    serializer = client.app.state.auth.undo_serializer
+    s = {"meals": [[tacos, "x"]], "days": [[tacos, 9]], "checked": []}
+    token = serializer.dumps({"s": s, "m": "Removed."})
+    assert (
+        client.post("/week/undo", data={"token": token}).headers["location"]
+        == "/week?undo_failed=1"
+    )

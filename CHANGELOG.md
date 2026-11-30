@@ -5,6 +5,12 @@ All notable changes to this project are noted here. Versions follow
 
 ## [Unreleased]
 
+### Added
+
+- This week: put each meal on a day of the week with the picker beside it. Meals are grouped
+  under their day, Monday first, and the copied or shared list starts with the plan
+  ("Mon: Tacos"). The grocery list is still one list for the whole week.
+
 ## [0.16.0] - 2026-11-30
 
 ### Added

@@ -501,6 +501,20 @@ legend {
 .meal-blank { display: grid; place-items: center; color: var(--muted); font-weight: 800; }
 .meals form { margin: 0; }
 .meals .remove { margin-right: -0.6rem; }
+/* the name gets at least ~10rem; if the picker (and Set, without JS) won't fit
+   beside it, they wrap onto a second line instead of squeezing the name */
+.meals > li { flex-wrap: wrap; }
+.meals a { min-width: 0; flex-basis: 10rem; }
+.meal-name { overflow-wrap: break-word; min-width: 0; }
+.day-head { margin: 1.25rem 0 0.1rem; }
+.meals .meal-day { display: flex; gap: 0.4rem; margin-left: 0.5rem; }
+.meal-day select {
+  width: auto; padding: 0.4rem 0.6rem;
+  background: var(--surface-2); border-color: transparent;
+}
+/* `select:focus` drops the outline and this rule drops its border, so put the
+   standard focus ring back for keyboard users */
+.meal-day select:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; border-color: var(--accent); }
 
 .list-head { margin-top: 2.25rem; }
 .aisle .eyebrow { margin-top: 1.5rem; }

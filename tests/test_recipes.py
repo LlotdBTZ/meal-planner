@@ -169,3 +169,87 @@ def test_list_checks_and_clear_week(conn):
     assert recipes.week_recipe_ids(conn) == []
     assert recipes.checked_items(conn) == set()
     assert recipes.get_recipe(conn, rid) is not None
+
+
+def test_week_days_order_the_week(conn):
+    a = recipes.create_recipe(conn, Recipe(name="A", ingredients=[]))
+    b = recipes.create_recipe(conn, Recipe(name="B", ingredients=[]))
+    c = recipes.create_recipe(conn, Recipe(name="C", ingredients=[]))
+    for rid in (a, b, c):
+        recipes.add_to_week(conn, rid)
+    assert recipes.week_days(conn) == {a: None, b: None, c: None}
+    assert recipes.set_week_day(conn, c, 0) is True  # Monday
+    assert recipes.set_week_day(conn, a, 4) is True  # Friday
+    # by day, Monday first; meals with no day yet come last
+    assert recipes.week_recipe_ids(conn) == [c, a, b]
+    assert recipes.week_days(conn) == {c: 0, a: 4, b: None}
+    assert recipes.set_week_day(conn, a, None) is True
+    assert recipes.week_recipe_ids(conn) == [c, a, b]  # a and b by when they were added
+    assert recipes.week_days(conn)[a] is None
+
+
+def test_set_week_day_only_for_meals_in_the_week(conn):
+    a = recipes.create_recipe(conn, Recipe(name="A", ingredients=[]))
+    assert recipes.set_week_day(conn, a, 2) is False
+    assert recipes.set_week_day(conn, 999, 2) is False
+    assert recipes.week_recipe_ids(conn) == []
+
+
+def test_set_week_day_rejects_a_bad_day(conn):
+    a = recipes.create_recipe(conn, Recipe(name="A", ingredients=[]))
+    recipes.add_to_week(conn, a)
+    for bad in (-1, 7):
+        with pytest.raises(ValueError):
+            recipes.set_week_day(conn, a, bad)
+
+
+def test_undo_snapshot_keeps_the_day(conn):
+    a = recipes.create_recipe(conn, Recipe(name="A", ingredients=[]))
+    recipes.add_to_week(conn, a)
+    recipes.set_week_day(conn, a, 3)
+    b = recipes.create_recipe(conn, Recipe(name="B", ingredients=[]))
+    recipes.add_to_week(conn, b)
+    snapshot = recipes.week_snapshot(conn)
+    # Bug: meals were [id, added_at, day], which the previous release can't read after
+    # a rollback. Meals stay [id, added_at]; days go in their own key, which it ignores.
+    assert all(len(meal) == 2 for meal in snapshot["meals"])
+    assert snapshot["days"] == [[a, 3]]
+    recipes.clear_week(conn)
+    recipes.restore_week(conn, snapshot["meals"], [], dict(snapshot["days"]))
+    assert recipes.week_days(conn) == {a: 3, b: None}
+
+
+def test_undo_puts_the_day_back_on_a_meal_re_added_since(conn):
+    # Bug: INSERT OR IGNORE skipped a meal re-added (in another tab) before Undo,
+    # so it stayed on no day.
+    a = recipes.create_recipe(conn, Recipe(name="A", ingredients=[]))
+    recipes.add_to_week(conn, a)
+    recipes.set_week_day(conn, a, 6)
+    snapshot = recipes.week_snapshot(conn, [a])
+    recipes.remove_from_week(conn, a)
+    recipes.add_to_week(conn, a)
+    recipes.restore_week(conn, snapshot["meals"], [], dict(snapshot["days"]))
+    assert recipes.week_days(conn) == {a: 6}
+    # but a day picked since isn't overwritten
+    recipes.set_week_day(conn, a, 1)
+    recipes.restore_week(conn, snapshot["meals"], [], dict(snapshot["days"]))
+    assert recipes.week_days(conn) == {a: 1}
+
+
+def test_a_meal_taken_off_and_added_back_starts_with_no_day(conn):
+    # Its day isn't remembered (design 6.1): Undo on This week is how to get it back.
+    a = recipes.create_recipe(conn, Recipe(name="A", ingredients=[]))
+    recipes.add_to_week(conn, a)
+    recipes.set_week_day(conn, a, 2)
+    recipes.remove_from_week(conn, a)
+    recipes.add_to_week(conn, a)
+    assert recipes.week_days(conn) == {a: None}
+
+
+def test_week_entries_in_the_order_added(conn):
+    a = recipes.create_recipe(conn, Recipe(name="A", ingredients=[]))
+    b = recipes.create_recipe(conn, Recipe(name="B", ingredients=[]))
+    recipes.add_to_week(conn, b)
+    recipes.add_to_week(conn, a)
+    recipes.set_week_day(conn, a, 0)
+    assert recipes.week_entries(conn) == [(b, None), (a, 0)]  # in order added

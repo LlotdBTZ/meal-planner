@@ -6,7 +6,8 @@ combined grocery list into iPhone Notes. Self-hosted on a Raspberry Pi next to P
 1. Share a TikTok/Instagram post (or paste a link or caption) → the recipe name and
    ingredients are pulled out for you, reading the caption, or the spoken audio if needed.
 2. Check and fix the ingredients, then save.
-3. Tick the meals for this week → get one grocery list, grouped by aisle, with amounts added up.
+3. Tick the meals for this week (and put each on a day, if you like) → get one grocery list,
+   grouped by aisle, with amounts added up.
 4. Tap **Copy list** and paste into Notes, where it becomes a checklist.
 
 Design: [docs/superpowers/specs/2026-11-24-meal-planner-design.md](docs/superpowers/specs/2026-11-24-meal-planner-design.md) ·
