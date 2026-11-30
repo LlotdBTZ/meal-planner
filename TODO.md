@@ -2,18 +2,18 @@
 
 ## Start here next time
 
-- **Current state (2026-11-29):** v0.17.3 is tagged, released, and running on the Pi
-  (`/health` reports 0.17.3; database at migration 3). `main` is green: 431 pytest (98%
+- **Current state (2026-11-29):** v0.17.4 is tagged, released, and running on the Pi
+  (`/health` reports 0.17.4; database at migration 3). `main` is green: 434 pytest (98%
   coverage), 101 JS tests, ruff, mypy (`disallow_untyped_defs`), shellcheck, CI, CodeQL,
   pip-audit, gitleaks. First code review: all ten findings fixed in v0.17.1 (#81) and
-  v0.17.2 (#83). Second code review: four fixed in v0.17.3 (#86: edit Cancel, thumbnail
-  failures, Add login, pre-deploy backup copies); the other six are below (P2 and P3).
+  v0.17.2 (#83). Second code review: five fixed, in v0.17.3 (#86: edit Cancel, thumbnail
+  failures, Add login, pre-deploy backup copies) and v0.17.4 (#89: photos from unsaved
+  imports are deleted at startup once 7 days old); the other five are P3 below.
 - **Pre-deploy backups:** since v0.17.3, `update.sh` keeps
-  `backups/meal-planner-before-<tag>-<time>.db` (newest 3). The first one,
-  `meal-planner-before-v0.17.3-20261129T232325.db`, is on the Pi. The auto-deploy log
-  shows no deploy, so v0.17.3 looks to have been installed by a manual
-  `sudo deploy/update.sh` from the Pi's checkout, which runs the new script. Auto-deploys
-  run the *installed* release's script, so from now on they keep copies too.
+  `backups/meal-planner-before-<tag>-<time>.db` (newest 3). The Pi has copies from before
+  v0.17.3 and v0.17.4. Both deploys happened between auto-deploy timer runs, so they look
+  to have been manual `sudo deploy/update.sh` runs from the Pi's checkout; the timer
+  hasn't made one yet (see P2 below).
 - **Next task:** the three iPhone checks (P1 below), the Shortcut one first since
   v0.17.1 changed when the Add page starts on its own. Then the P3 items, or pick the next
   feature from the design doc with the owner.
@@ -33,6 +33,10 @@ or known weakness.
 - [ ] **P1** On the iPhone, check that sharing a TikTok through the Shortcut still starts
       reading straight away (Safari should send `Sec-Fetch-Site: none`). A link to
       `/add?url=` from another site should only fill in the box.
+- [ ] **P2** After the next release that the auto-deploy timer installs by itself (check
+      `journalctl -u meal-planner-autodeploy.service` shows "Deploying"), confirm
+      `/var/lib/meal-planner/backups` gains a `meal-planner-before-<tag>-…` copy. v0.17.3
+      and v0.17.4 were deployed by hand, so the timer's path is untested on the Pi.
 - [ ] **P3** Smaller findings from the second code review (2026-11-29):
       turning Cook Mode off while the wake lock is still being requested leaves the screen
       kept awake (`app.js` `initCookMode`); a JSON-LD `recipeIngredient` given as one string
