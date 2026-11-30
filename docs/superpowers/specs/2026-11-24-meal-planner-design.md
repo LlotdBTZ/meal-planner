@@ -4,10 +4,10 @@ Date: 2026-11-24
 Status: Approved by owner 2026-11-24
 Revised 2026-11-29 (approved in #39): Paste button and link label on Add
 (6.1, 6.2.1); Share list on This week (6.1, 6.6).
-Revised 2026-11-30 (awaiting owner approval): Cook Mode crosses off
+Revised 2026-11-30 (approved in #49): Cook Mode crosses off
 ingredients and steps (2, 6.1, 6.1.1); steps are no longer a non-goal, only
 editing them is.
-Revised 2026-11-30 (awaiting owner approval): on phones the review/edit form
+Revised 2026-11-30 (approved in #51): on phones the review/edit form
 shows each ingredient as one readable line, opened to edit (6.1, 6.1.2);
 removing a row can be undone.
 
