@@ -2,15 +2,21 @@
 
 ## Start here next time
 
-- **Current state (2026-11-29):** v0.17.2 is tagged, released, and running on the Pi
-  (`/health` reports 0.17.2; database at migration 3). `main` is green: 410 pytest (98%
-  coverage), 98 JS tests, ruff, mypy (now with `disallow_untyped_defs`), CI, CodeQL,
-  pip-audit, gitleaks. All ten findings from the whole-repo code review are fixed:
-  v0.17.1 (#81: amounts, double-saved reviews, download size, Add autostart) and
-  v0.17.2 (#83: notes, servings, expired login, Add polling, search encoding, type hints).
+- **Current state (2026-11-29):** v0.17.3 is tagged, released, and running on the Pi
+  (`/health` reports 0.17.3; database at migration 3). `main` is green: 431 pytest (98%
+  coverage), 101 JS tests, ruff, mypy (`disallow_untyped_defs`), shellcheck, CI, CodeQL,
+  pip-audit, gitleaks. First code review: all ten findings fixed in v0.17.1 (#81) and
+  v0.17.2 (#83). Second code review: four fixed in v0.17.3 (#86: edit Cancel, thumbnail
+  failures, Add login, pre-deploy backup copies); the other six are below (P2 and P3).
+- **Pre-deploy backups:** since v0.17.3, `update.sh` keeps
+  `backups/meal-planner-before-<tag>-<time>.db` (newest 3). The first one,
+  `meal-planner-before-v0.17.3-20261129T232325.db`, is on the Pi. The auto-deploy log
+  shows no deploy, so v0.17.3 looks to have been installed by a manual
+  `sudo deploy/update.sh` from the Pi's checkout, which runs the new script. Auto-deploys
+  run the *installed* release's script, so from now on they keep copies too.
 - **Next task:** the three iPhone checks (P1 below), the Shortcut one first since
-  v0.17.1 changed when the Add page starts on its own. After that, no plan task is open.
-  Pick the next feature from the design doc with the owner.
+  v0.17.1 changed when the Add page starts on its own. Then the P2 thumbnail cleanup, or
+  pick the next feature from the design doc with the owner.
 - **Blockers:** none.
 
 Priority: **P1** do next · **P2** soon · **P3** when convenient. `debt` marks a shortcut
