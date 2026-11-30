@@ -5,6 +5,18 @@ All notable changes to this project are noted here. Versions follow
 
 ## [Unreleased]
 
+## [0.17.5] - 2026-11-30
+
+### Fixed
+
+- Cook Mode: turning it off straight after turning it on no longer leaves the screen
+  kept awake.
+- Some recipe websites list all the ingredients as one piece of text. That's now read as
+  one line instead of one line per letter.
+- An amount like "-2" now says it isn't an amount, instead of being saved as 2.
+- The ingredient fields on the Check and Edit recipe pages are a little taller, so
+  they're easier to tap, and each one now has a proper label for screen readers.
+
 ## [0.17.4] - 2026-11-30
 
 ### Fixed
