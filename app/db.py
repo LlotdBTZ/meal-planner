@@ -65,6 +65,11 @@ MIGRATIONS: list[str] = [
     """
     ALTER TABLE week_selection ADD COLUMN day INTEGER CHECK (day BETWEEN 0 AND 6);
     """,
+    # 3: the recipe a finished job was saved as, so saving its review again (a double
+    # tap, or Back) goes to that recipe instead of making a copy. Additive.
+    """
+    ALTER TABLE extraction_jobs ADD COLUMN saved_recipe_id INTEGER;
+    """,
 ]
 
 

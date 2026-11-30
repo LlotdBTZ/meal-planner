@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sqlite3
 from typing import Any
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
@@ -122,7 +123,8 @@ def recipe_delete(request: Request, conn: Db, recipe_id: int) -> Response:
     recipe = _recipe_or_404(conn, recipe_id)
     recipes.delete_recipe(conn, recipe_id)
     thumb = safe_thumbnail(recipe.thumbnail_path)
-    if thumb:
+    # Older releases could save one review twice, giving two recipes one file.
+    if thumb and not recipes.thumbnail_in_use(conn, thumb):
         (request.app.state.settings.thumbnails_dir / thumb).unlink(missing_ok=True)
     return RedirectResponse("/", 303)
 
@@ -139,6 +141,11 @@ LINK_LABELS = {
 }
 
 
+# Where a request came from, by the browser's Sec-Fetch-Site header: "none" is the
+# Shortcut or a typed address, "same-origin" is this app (e.g. after logging in).
+_STARTS_ITSELF = {"none", "same-origin"}
+
+
 @router.get("/add")
 def add(request: Request, conn: Db, url: str = "") -> Response:
     # The label reads fetch.py's domain list from the page, so it can't drift.
@@ -146,18 +153,33 @@ def add(request: Request, conn: Db, url: str = "") -> Response:
         {"label": LINK_LABELS[platform], "domains": domains}
         for platform, domains in platform_hosts().items()
     ]
+    source = url.strip()
+    # A link from another website only fills in the box: otherwise any site could
+    # make the Pi fetch an address of its choosing and spend Claude credits.
+    autostart = bool(source) and request.headers.get("sec-fetch-site") in _STARTS_ITSELF
     context = {
-        "source": url.strip(),
-        "autostart": bool(url.strip()),
+        "source": source,
+        "autostart": autostart,
+        "confirm_source": bool(source) and not autostart,
         "link_kinds": link_kinds,
         "share_text_max": MAX_SHARE_TEXT,
     }
     return render(request, conn, "add.html", context)
 
 
+def _already_saved(conn: sqlite3.Connection, job: jobs.Job | None) -> Response | None:
+    """For a review that was saved already: go to that recipe (home if it's deleted)."""
+    if job is None or job.saved_recipe_id is None:
+        return None
+    exists = recipes.get_recipe(conn, job.saved_recipe_id) is not None
+    return RedirectResponse(f"/recipe/{job.saved_recipe_id}" if exists else "/", 303)
+
+
 @router.get("/review/{job_id}")
 def review(request: Request, conn: Db, job_id: int) -> Response:
     job = jobs.get_job(conn, job_id)
+    if saved := _already_saved(conn, job):
+        return saved
     if job is None or job.status != "done" or job.result is None:
         return RedirectResponse("/add", 303)
     draft = job.result
@@ -188,6 +210,11 @@ def review(request: Request, conn: Db, job_id: int) -> Response:
 async def review_save(request: Request, conn: Db, job_id: int) -> Response:
     async with request.form() as form:  # closes any uploaded files
         result = parse_editor_form(form)
+    # No awaits from here on, so a double tap's second request can't slip in between
+    # this check and mark_saved.
+    job = jobs.get_job(conn, job_id)
+    if saved := _already_saved(conn, job):
+        return saved
     if result.errors:
         return render(
             request,
@@ -202,6 +229,8 @@ async def review_save(request: Request, conn: Db, job_id: int) -> Response:
             status=400,
         )
     recipe_id = recipes.create_recipe(conn, result.recipe)
+    if job is not None:
+        jobs.mark_saved(conn, job_id, recipe_id)
     return RedirectResponse(f"/recipe/{recipe_id}", 303)
 
 

@@ -106,6 +106,16 @@ def test_not_a_dict_raises_friendly_error():
         (0, None),
         ("1/0", None),
         (True, None),
+        # not real amounts: they would overflow when the grocery list adds them up
+        ("inf", None),
+        ("infinity", None),
+        ("nan", None),
+        ("1e308", None),
+        (float("inf"), None),
+        (float("nan"), None),
+        (1e308, None),
+        ("10001", None),
+        ("10000", 10000.0),
     ],
 )
 def test_parse_quantity(value, expected):
@@ -128,3 +138,9 @@ def test_schema_sections_match_app_sections():
     assert item_schema["additionalProperties"] is False
     assert set(item_schema["required"]) == set(item_schema["properties"])
     assert set(EXTRACTION_SCHEMA["required"]) == set(EXTRACTION_SCHEMA["properties"])
+
+
+def test_draft_drops_impossible_amounts_from_claude():
+    data = valid()
+    data["ingredients"][0]["quantity"] = 1e308
+    assert parse_draft(data).ingredients[0].quantity is None

@@ -5,6 +5,23 @@ Significant design and architecture decisions, newest first. The design doc
 this log says *why* it was built that way. Earlier decisions are recorded in the design
 doc's revision notes and in PR descriptions.
 
+## 2026-11-29: Fixes from the whole-repo code review
+
+- **Decision:** Four fixes. (1) Amounts must be finite and at most 10,000
+  (`recipes.MAX_QUANTITY`); bad amounts already saved read back as "no amount".
+  (2) Migration 3 adds `extraction_jobs.saved_recipe_id`, so a review saves once, and a
+  thumbnail is only deleted when no recipe uses it. (3) Page and thumbnail downloads are
+  streamed and stop at their size limits. (4) `/add?url=` starts on its own only when
+  `Sec-Fetch-Site` is `none` (the Shortcut, a typed address) or `same-origin` (after
+  login); otherwise it fills in the box and waits for a tap.
+- **Alternatives:** For (4), dropping autostart entirely (an extra tap for every
+  Shortcut share), or refusing private and loopback addresses in `fetch_page` (needs DNS
+  checks that redirects and DNS rebinding can get around). For (2), deleting the job on
+  save, which loses track of the recipe it became.
+- **Rationale:** Each fix is the smallest one that closes the bug. The new column is
+  additive, so automatic rollback still works. Browsers without `Sec-Fetch-Site` just
+  need one tap. A user can still paste a LAN address themselves; that is their choice.
+
 ## 2026-11-29: One optional day per meal, stored on `week_selection` (#77, v0.17.0)
 
 - **Decision:** Migration 2 adds a nullable `week_selection.day INTEGER CHECK (day

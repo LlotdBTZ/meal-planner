@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 import sqlite3
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -29,6 +30,17 @@ SECTIONS: tuple[str, ...] = (
     "Frozen",
     "Other",
 )
+
+# No recipe needs more than this of anything. Bigger amounts (or inf/nan) can only be
+# typos, and adding them up for the grocery list would overflow.
+MAX_QUANTITY = 10_000.0
+
+
+def sane_quantity(value: float | None) -> float | None:
+    """The amount if it's a real one (positive, finite, at most MAX_QUANTITY), else None."""
+    if value is None or not math.isfinite(value) or not 0 < value <= MAX_QUANTITY:
+        return None
+    return float(value)
 
 
 @dataclass
@@ -142,7 +154,7 @@ def _ingredients_for(conn: sqlite3.Connection, recipe_id: int) -> list[Ingredien
         Ingredient(
             id=r["id"],
             position=r["position"],
-            quantity=r["quantity"],
+            quantity=sane_quantity(r["quantity"]),  # rows saved before amounts were checked
             unit=r["unit"],
             item=r["item"],
             note=r["note"],
@@ -216,6 +228,12 @@ def update_recipe(conn: sqlite3.Connection, recipe_id: int, recipe: Recipe) -> b
         conn.execute("DELETE FROM ingredients WHERE recipe_id = ?", (recipe_id,))
         _insert_ingredients(conn, recipe_id, recipe.ingredients)
     return True
+
+
+def thumbnail_in_use(conn: sqlite3.Connection, name: str) -> bool:
+    """Whether any recipe still shows this thumbnail file."""
+    row = conn.execute("SELECT 1 FROM recipes WHERE thumbnail_path = ? LIMIT 1", (name,))
+    return row.fetchone() is not None
 
 
 def delete_recipe(conn: sqlite3.Connection, recipe_id: int) -> bool:

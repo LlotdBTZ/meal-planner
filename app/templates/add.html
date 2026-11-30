@@ -20,6 +20,9 @@
             placeholder="https://www.tiktok.com/@…">{{ source }}</textarea>
   <p class="hint source-kind" id="source-kind" data-source-kind aria-live="polite"
      data-link-kinds='{{ link_kinds|tojson }}' data-share-text-max="{{ share_text_max }}"></p>
+  {% if confirm_source %}
+  <p class="hint" data-confirm-source>Check this is the link you meant, then tap Get recipe.</p>
+  {% endif %}
   <button type="submit" class="primary">Get recipe</button>
 </form>
 
