@@ -13,7 +13,11 @@ const LOGGED_OUT = { ok: true, status: 200, redirected: true, url: "http://meals
 /** A fetch whose answer the test controls; `sent` records each request body. */
 function controlledFetch() {
   const calls = [];
-  const fetch = (url, opts) => new Promise((resolve, reject) => calls.push({ url, body: opts.body, resolve, reject }));
+  const fetch = (url, opts) => new Promise((resolve, reject) => {
+    calls.push({ url, body: opts.body, resolve, reject });
+    // like the browser: aborting the request rejects it with an AbortError
+    opts.signal?.addEventListener("abort", () => reject(Object.assign(new Error("aborted"), { name: "AbortError" })));
+  });
   return { fetch, calls };
 }
 
@@ -70,6 +74,35 @@ for (const [name, outcome] of [
     assert.equal(toast.textContent, "Couldn't save that. Check your Wi-Fi and try again.");
   });
 }
+
+// Bug: with Wi-Fi off the iPhone uses mobile data, where the Pi's LAN address never
+// answers; the request just hung, so the tick stayed on with no message.
+test("when the Pi doesn't answer within 8 seconds, the tick is undone and a message says so", async () => {
+  const { fetch } = controlledFetch(); // never answers
+  const { tick, button, toast, flush, timers, fireTimers } = weekPage(fetch);
+  tick();
+  await flush();
+  assert.equal(button.getAttribute("aria-checked"), "true", "shown straight away");
+  assert.ok(timers.some((t) => t.ms === 8000 && !t.cleared), "a time limit is set");
+  fireTimers(8000);
+  await flush();
+  await flush();
+  assert.equal(button.getAttribute("aria-checked"), "false");
+  assert.equal(toast.textContent, "Couldn't save that. Check your Wi-Fi and try again.");
+});
+
+test("a save that's answered in time cancels its time limit", async () => {
+  const { fetch, calls } = controlledFetch();
+  const { tick, button, flush, timers } = weekPage(fetch);
+  tick();
+  await flush();
+  calls[0].resolve(SAVED);
+  await flush();
+  const limits = timers.filter((t) => t.ms === 8000);
+  assert.equal(limits.length, 1);
+  assert.equal(limits[0].cleared, true);
+  assert.equal(button.getAttribute("aria-checked"), "true");
+});
 
 test("when the login has expired, the tick is undone and the login page opens", async () => {
   const { fetch, calls } = controlledFetch();

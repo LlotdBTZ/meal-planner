@@ -5,6 +5,12 @@ All notable changes to this project are noted here. Versions follow
 
 ## [Unreleased]
 
+### Fixed
+
+- This week: a tick that gets no answer from the Pi within 8 seconds (for example, the
+  phone has dropped to mobile data, where the Pi can't be reached) is now undone with a
+  message, instead of staying ticked while the request hangs.
+
 ## [0.10.1] - 2026-11-30
 
 ### Fixed
