@@ -112,12 +112,16 @@ Websites can't appear in the share sheet, so a Shortcut passes the link to the a
 In TikTok or Instagram tap **Share → Add to Meal Planner** (it may be under **More**). Safari
 opens the Add page and starts getting the recipe right away. The first time, log in in Safari.
 
-### Copying the list
+### Sharing or copying the list
 
-**Copy list** puts the list on the clipboard; paste into a new note in Notes and tap
-**Checklist**. Over plain LAN HTTP, iOS sometimes blocks automatic copying. If it does, the
-app shows the list in a text box so you can select and copy it yourself. With Tailscale
-HTTPS, copying always works.
+On the app's `https://` address (Tailscale), **Share list** opens the iPhone share sheet:
+pick **Notes** (or Reminders) and the list arrives as a new note. Then tap **Checklist** in
+Notes. Ticked items are left out.
+
+**Copy list** puts the same list on the clipboard instead; paste into a new note and tap
+**Checklist**. On plain LAN HTTP there's no Share button, only Copy list, and iOS sometimes
+blocks automatic copying. If it does, the app shows the list in a text box so you can select
+and copy it yourself. With Tailscale HTTPS, copying always works.
 
 ## Instagram cookies
 

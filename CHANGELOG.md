@@ -5,6 +5,12 @@ All notable changes to this project are noted here. Versions follow
 
 ## [Unreleased]
 
+### Added
+
+- This week: a Share list button sends the grocery list through the iPhone share sheet,
+  straight to Notes or Reminders (needs the app's `https://` address). Copy list is still
+  beside it, and is the only button on plain `http://`.
+
 ## [0.8.0] - 2026-11-29
 
 ### Added

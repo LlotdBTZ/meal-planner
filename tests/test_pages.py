@@ -436,6 +436,16 @@ def test_week_list_combines_and_ticks(client, conn):
     assert recipes.checked_items(conn) == set()
 
 
+def test_week_share_and_copy_buttons(client, conn):
+    recipes.add_to_week(conn, make_recipe(conn))
+    body = client.get("/week").text
+    # JS reveals Share only where the browser supports the Web Share API (HTTPS);
+    # elsewhere the bar is unchanged: Copy list alone, as the primary button.
+    assert re.search(r'<button type="button"[^>]*data-share[^>]*hidden', body)
+    assert re.search(r'<button type="button" class="primary wide" data-copy>', body)
+    assert body.index("data-share") < body.index("data-copy")
+
+
 def test_clear_week(client, conn):
     rid = make_recipe(conn)
     recipes.add_to_week(conn, rid)
