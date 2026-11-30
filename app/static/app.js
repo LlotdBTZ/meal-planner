@@ -4,14 +4,15 @@
 
 const FETCH_HEADERS = { "X-Requested-With": "fetch" };
 
-async function post(form) {
-  const resp = await fetch(form.action, {
-    method: "POST",
-    body: new FormData(form),
-    headers: FETCH_HEADERS,
-  });
-  if (!resp.ok && resp.status !== 204) throw new Error(`HTTP ${resp.status}`);
-  return resp;
+// The server answers these fetch() posts with 204 once saved. Anything else is a
+// failure, including a 200 that came from being redirected to the login page:
+// `error.loggedOut` says when that happened (the login expired).
+async function post(form, body = new FormData(form)) {
+  const resp = await fetch(form.action, { method: "POST", body, headers: FETCH_HEADERS });
+  if (resp.status === 204) return resp;
+  const error = new Error(`HTTP ${resp.status}`);
+  error.loggedOut = resp.redirected && new URL(resp.url).pathname === "/login";
+  throw error;
 }
 
 function setWeekBadge(delta) {
@@ -57,19 +58,28 @@ document.addEventListener("submit", async (event) => {
   if (!form.matches("[data-check]")) return;
   event.preventDefault();
   const button = form.querySelector("button");
-  const nowChecked = button.value === "1";
+  const ticking = button.value === "1"; // the button carries the value to send
   const data = new FormData(form);
   data.set("checked", button.value);
+  // Show the change straight away, and undo it if the server doesn't save it.
+  setTicked(button, ticking);
   try {
-    const resp = await fetch(form.action, { method: "POST", body: data, headers: FETCH_HEADERS });
-    if (!resp.ok) throw new Error();
-  } catch {
-    return;
+    await post(form, data);
+  } catch (error) {
+    setTicked(button, !ticking);
+    if (error.loggedOut) {
+      window.location.href = `/login?next=${encodeURIComponent(location.pathname + location.search)}`;
+    } else {
+      showToast("Couldn't save that. Check your Wi-Fi and try again.");
+    }
   }
-  button.setAttribute("aria-checked", String(nowChecked));
-  button.value = nowChecked ? "" : "1";
-  updateNotesText();
 });
+
+function setTicked(button, ticked) {
+  button.setAttribute("aria-checked", String(ticked));
+  button.value = ticked ? "" : "1";
+  updateNotesText();
+}
 
 function updateNotesText() {
   const area = document.querySelector("[data-notes-text]");

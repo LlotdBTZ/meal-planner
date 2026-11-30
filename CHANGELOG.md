@@ -5,6 +5,14 @@ All notable changes to this project are noted here. Versions follow
 
 ## [Unreleased]
 
+### Fixed
+
+- This week: ticks show straight away. If one can't be saved (flaky Wi-Fi, server error) it's
+  undone and a message says so, instead of silently doing nothing. A tick after the login
+  expired used to look saved when it wasn't; now the login page opens.
+- Recipes: adding a meal to the week after the login expired no longer shows it as added;
+  the login page opens instead.
+
 ## [0.9.0] - 2026-11-29
 
 ### Added

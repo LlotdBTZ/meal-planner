@@ -449,6 +449,25 @@ def test_week_share_and_copy_buttons(client, conn):
     assert body.index("data-share") < body.index("data-copy")
 
 
+def test_fetch_posts_get_204(client, conn):
+    # app.js counts only a 204 as saved (a redirect to /login also ends in a 200)
+    rid = make_recipe(conn)
+    fetch = {"X-Requested-With": "fetch"}
+    assert client.post(f"/week/add/{rid}", headers=fetch).status_code == 204
+    resp = client.post("/week/check", data={"item_key": "onion", "checked": "1"}, headers=fetch)
+    assert resp.status_code == 204
+    assert recipes.checked_items(conn) == {"onion"}
+
+
+def test_fetch_post_when_logged_out_redirects_to_login(settings):
+    with TestClient(create_app(settings, runner=no_runner), follow_redirects=False) as c:
+        resp = c.post(
+            "/week/check", data={"item_key": "onion"}, headers={"X-Requested-With": "fetch"}
+        )
+    assert resp.status_code == 303
+    assert resp.headers["location"].startswith("/login?next=")
+
+
 def test_clear_week(client, conn):
     rid = make_recipe(conn)
     recipes.add_to_week(conn, rid)
