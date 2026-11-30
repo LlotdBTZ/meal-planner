@@ -47,6 +47,7 @@ export class FakeElement {
   select() { this.selected = true; }
   setSelectionRange() { this.selected = true; }
   remove() { this.removed = true; }
+  submit() { this.submitted = true; }
   append() {}
   /** Run this element's own listeners for `type`; returns their promises. */
   dispatch(type, event = {}) {
@@ -60,10 +61,14 @@ export class FakeElement {
  *   elements: selector -> FakeElement, answered by document.querySelector
  *   navigator, fetch, window: overrides for those globals
  *   execCommand: document.execCommand (the plain-http copy fallback); fails by default
+ *   location: the page's location (window.location is the same object)
  * Returns { app, document, flush }: `app` holds app.js's functions; `document.dispatch`
  * runs document-level listeners (app.js delegates most events to document).
  */
-export function loadApp({ elements = {}, all = {}, navigator = {}, fetch, window = {}, execCommand = () => false } = {}) {
+export function loadApp({
+  elements = {}, all = {}, navigator = {}, fetch, window = {}, execCommand = () => false,
+  location = { pathname: "/", search: "", href: "" },
+} = {}) {
   const docListeners = {};
   const document = {
     querySelector: (s) => elements[s] ?? null,
@@ -82,8 +87,8 @@ export function loadApp({ elements = {}, all = {}, navigator = {}, fetch, window
   const app = vm.createContext({
     document,
     navigator,
-    window: { isSecureContext: true, confirm: () => true, location: {}, ...window },
-    location: { pathname: "/", search: "" },
+    window: { isSecureContext: true, confirm: () => true, location, ...window },
+    location,
     fetch: fetch ?? (async () => { throw new Error("no network in tests"); }),
     FormData: class { constructor() { this.data = new Map(); } set(k, v) { this.data.set(k, v); } },
     URL,
