@@ -28,6 +28,7 @@ meal-planner/
       schema.py           # RecipeDraft dataclasses, validation of Claude JSON
       llm.py              # Claude client: text -> RecipeDraft
       transcribe.py       # audio file -> transcript (swappable interface)
+      platforms.py        # link -> platform (stdlib only; pages use it too)
       fetch.py            # yt-dlp metadata, audio download, thumbnail save
       web.py              # non-social pages: JSON-LD Recipe, else main text
       pipeline.py         # orchestration: platform detect, caption pass, audio pass, fallbacks
@@ -163,3 +164,44 @@ meal-planner/
 - Check memory use (`systemctl status`) and that Pi-hole still answers DNS
   during an extraction.
 - Write down anything that needs fixing as follow-up issues.
+
+## Follow-up tasks
+
+Added after v0.7.0. Each task is one PR with a CHANGELOG entry under
+`[Unreleased]`; the design changes they build on are in design 6.1, 6.2.1
+and 6.6 (revised 2026-11-29).
+
+### 13. Add page: Paste button and link label (design 6.2.1)
+- `platforms.py` (new, stdlib only): move `SOCIAL_PLATFORMS`, `detect_platform`
+  and `is_url` out of `fetch.py` (which re-exports them), and add
+  `platform_hosts()` so the page can render the domain list. `fetch.py`
+  imports yt-dlp, so pages must not import it. Unit test that the list
+  matches `detect_platform`, and that importing `app.main` doesn't load yt-dlp.
+- `add.html`: a **Paste** button beside the box (`hidden` by default) and a
+  muted `aria-live="polite"` label line under it. Render the platform list
+  into a `data-` attribute as JSON (Jinja `tojson`, so it stays escaped).
+- `app.js`: show Paste only when `navigator.clipboard.readText` exists; on tap,
+  replace the box's contents with a non-empty clipboard and refresh the label;
+  ignore errors and refusals. Don't start the job. Update the label on `input`
+  using the same rules as `is_url` (http/https, a host, no spaces) and the
+  rendered domain list (host equal to or ending in `.` + domain).
+- Route tests (`test_pages.py`): the Add page renders the Paste button hidden,
+  the label region, and a platform list that includes tiktok/instagram/youtube.
+- Manual: iPhone over Tailscale HTTPS (Paste shown, iOS paste bubble, label
+  for a TikTok link, an Instagram link, a blog link, TikTok's "Check out this
+  video! https://…" text → Recipe text); LAN HTTP (Paste hidden).
+
+### 14. This week: Share list (design 6.6)
+- `week.html`: a **Share list** button (`hidden` by default) beside Copy list
+  in the bottom bar.
+- `app.js`: if `navigator.share` exists, show Share list, make it the primary
+  button and Copy list the quiet one. On tap: if every line is ticked, show
+  "Nothing to share. Everything is ticked."; otherwise call
+  `navigator.share({ text })` with the same text Copy uses. An `AbortError`
+  (sheet closed) does nothing; any other error runs the copy path and shows
+  "Couldn't open sharing, so the list was copied instead."
+- Route test: the Week page renders the Share button hidden and Copy visible,
+  so the page is unchanged where sharing isn't available.
+- README "Copying the list": describe Share list (HTTPS only) alongside Copy.
+- Manual: iPhone over Tailscale HTTPS (share to Notes, cancel the sheet,
+  everything ticked); LAN HTTP and desktop Firefox (Copy only, as before).
