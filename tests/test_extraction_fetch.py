@@ -255,3 +255,32 @@ def test_save_thumbnail_refuses_a_declared_length_past_the_limit(tmp_path, monke
     response = httpx2.Response(200, content=endless_image(sent), headers=headers)
     assert PostFetcher(http=http(lambda r: response)).save_thumbnail("u", tmp_path) is None
     assert sent == []
+
+
+@pytest.mark.parametrize(
+    "image_url",
+    [
+        ["https://cdn/x.jpg"],
+        {"url": "https://cdn/x.jpg"},
+        "",
+        "/x.jpg",
+        "ftp://cdn/x.jpg",
+        "data:image/png;base64,AAAA",
+        "javascript:alert(1)",
+    ],
+)
+def test_save_thumbnail_ignores_addresses_that_are_not_web_links(tmp_path, image_url):
+    def handler(request):
+        raise AssertionError("nothing should be fetched")
+
+    assert PostFetcher(http=http(handler)).save_thumbnail(image_url, tmp_path) is None
+
+
+def test_save_thumbnail_treats_any_failure_as_no_photo(tmp_path):
+    # Bug: only httpx's HTTPError was caught, but a malformed address raises InvalidURL,
+    # which isn't one, and that failed the whole job.
+    def handler(request):
+        raise httpx2.InvalidURL("bad")
+
+    assert PostFetcher(http=http(handler)).save_thumbnail("https://cdn/x", tmp_path) is None
+    assert PostFetcher(http=http(handler)).save_thumbnail("https://[::1", tmp_path) is None

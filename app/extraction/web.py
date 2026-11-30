@@ -108,11 +108,13 @@ def _as_text(value: Any) -> str:
 
 
 def _image_url(value: Any) -> str | None:
+    """The first image address in JSON-LD's many shapes: a string, a list, or an
+    ImageObject whose url may itself be a list. Always a string or None."""
     if isinstance(value, list):
         return _image_url(value[0]) if value else None
     if isinstance(value, dict):
-        return value.get("url")
-    return value or None
+        return _image_url(value.get("url"))
+    return value if isinstance(value, str) and value else None
 
 
 def recipe_to_text(recipe: dict[str, Any]) -> str:

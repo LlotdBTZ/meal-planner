@@ -100,7 +100,8 @@ async def recipe_edit_save(request: Request, conn: Db, recipe_id: int) -> Respon
     existing = _recipe_or_404(conn, recipe_id)
     async with request.form() as form:  # closes any uploaded files
         result = parse_editor_form(form)
-    # source details aren't editable; keep what was saved
+    # source details aren't editable; keep what was saved (and the id, for Cancel)
+    result.recipe.id = recipe_id
     result.recipe.source_url = existing.source_url
     result.recipe.platform = existing.platform
     result.recipe.thumbnail_path = existing.thumbnail_path

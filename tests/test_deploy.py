@@ -117,6 +117,11 @@ def sandbox(tmp_path):
         bin_dir / "systemctl",
         f'echo "systemctl $*" >>{calls}\n'
         f"[[ $1 == restart && -f {root}/health-after ]] && cp {root}/health-after {root}/health\n"
+        # the backup service copies the database to today's dated file, like app.backup
+        f"if [[ $* == 'start meal-planner-backup.service' ]]; then\n"
+        f"  mkdir -p {root}/data/backups\n"
+        f"  cp {root}/data/meal-planner.db {root}/data/backups/meal-planner-$(date +%F).db\n"
+        "fi\n"
         "exit 0\n",
     )
     venv_bin = root / "opt" / "venv" / "bin"
@@ -159,7 +164,26 @@ def sandbox(tmp_path):
     def logged() -> str:
         return calls.read_text() if calls.exists() else ""
 
-    return type("Sandbox", (), {"running": running, "health": health, "run": run, "calls": logged})
+    def database(content: str) -> None:
+        (root / "data").mkdir(exist_ok=True)
+        (root / "data" / "meal-planner.db").write_text(content)
+
+    def backups() -> dict[str, str]:
+        folder = root / "data" / "backups"
+        return {p.name: p.read_text() for p in sorted(folder.iterdir())} if folder.exists() else {}
+
+    return type(
+        "Sandbox",
+        (),
+        {
+            "running": running,
+            "health": health,
+            "run": run,
+            "calls": logged,
+            "database": database,
+            "backups": backups,
+        },
+    )
 
 
 def test_update_leaves_a_healthy_current_release_alone(sandbox):
@@ -203,3 +227,36 @@ def test_update_rejects_unknown_options(sandbox):
     result = sandbox.run("--frce")
     assert result.returncode != 0
     assert "unknown option --frce" in result.stderr
+
+
+def test_deploy_keeps_its_own_copy_of_the_backup_before_migrating(sandbox):
+    # Bug: the pre-deploy backup and the nightly one shared today's dated file, so a
+    # nightly backup after the deploy replaced the only copy from before its migrations.
+    sandbox.running("v0.10.1")
+    sandbox.health("0.10.1", after="0.10.2")
+    sandbox.database("before v0.10.2")
+    result = sandbox.run()
+    assert result.returncode == 0, result.stderr
+    (dated,) = [n for n in sandbox.backups() if re.fullmatch(r"meal-planner-[\d-]{10}\.db", n)]
+    (kept,) = [n for n in sandbox.backups() if n != dated]
+    assert re.fullmatch(r"meal-planner-before-v0\.10\.2-\d{8}T\d{6}\.db", kept), kept
+    assert sandbox.backups()[kept] == "before v0.10.2"
+    assert f"Kept a copy from before v0.10.2: {kept}" in result.stdout
+
+
+def test_deploy_keeps_only_the_newest_three_pre_deploy_copies(sandbox, tmp_path):
+    folder = tmp_path / "data" / "backups"
+    folder.mkdir(parents=True)
+    old = [f"meal-planner-before-v0.9.{i}-2026010{i}T000000.db" for i in range(1, 5)]
+    for i, name in enumerate(old):
+        (folder / name).write_text("old")
+        os.utime(folder / name, (1_000_000 + i, 1_000_000 + i))
+    sandbox.running("v0.10.1")
+    sandbox.health("0.10.1", after="0.10.2")
+    sandbox.database("db")
+    assert sandbox.run().returncode == 0
+    names = sandbox.backups()
+    kept = sorted(n for n in names if n.startswith("meal-planner-before-"))
+    assert len(kept) == 3
+    assert old[2] in kept and old[3] in kept, "the two newest old copies stay"
+    assert any(n.startswith("meal-planner-before-v0.10.2-") for n in kept)

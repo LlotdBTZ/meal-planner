@@ -156,3 +156,24 @@ def test_fetch_page_decodes_the_declared_charset(content_type):
         return httpx2.Response(200, content=body, headers={"content-type": content_type})
 
     assert fetch_page("https://blog/x", client(handler)).text == "Crème brûlée"
+
+
+@pytest.mark.parametrize(
+    "image, expected",
+    [
+        ("https://blog/a.jpg", "https://blog/a.jpg"),
+        (["https://blog/a.jpg", "https://blog/b.jpg"], "https://blog/a.jpg"),
+        ({"@type": "ImageObject", "url": "https://blog/a.jpg"}, "https://blog/a.jpg"),
+        # Bug: a url given as a list came back as a list, which crashed saving the photo
+        ({"@type": "ImageObject", "url": ["https://blog/a.jpg"]}, "https://blog/a.jpg"),
+        ([{"url": "https://blog/a.jpg"}], "https://blog/a.jpg"),
+        ({"@type": "ImageObject", "url": 7}, None),
+        ([], None),
+        ({}, None),
+        (42, None),
+    ],
+)
+def test_jsonld_image_is_always_a_string_or_none(image, expected):
+    recipe = {"@type": "Recipe", "name": "Soup", "image": image, "recipeIngredient": ["salt"]}
+    html = f'<script type="application/ld+json">{json.dumps(recipe)}</script>'
+    assert parse_page(html).image_url == expected

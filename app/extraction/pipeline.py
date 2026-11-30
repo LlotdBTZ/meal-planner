@@ -6,10 +6,12 @@ download the audio, transcribe it, and read caption + transcript together.
 
 from __future__ import annotations
 
+import logging
 import shutil
 import tempfile
 from collections.abc import Callable
 from pathlib import Path
+from urllib.parse import urljoin
 
 import httpx2
 
@@ -20,6 +22,8 @@ from app.extraction.platforms import shared_link
 from app.extraction.schema import ExtractionError, RecipeDraft
 from app.extraction.transcribe import OpenAITranscriber, Transcriber
 from app.extraction.web import fetch_page
+
+log = logging.getLogger(__name__)
 
 StageCallback = Callable[[str], None]
 
@@ -71,9 +75,15 @@ class Pipeline:
         return draft
 
     def _thumbnail(self, image_url: str | None) -> str | None:
+        """Save the recipe's photo. A failure here is only a missing photo: the recipe
+        has already been read (and Claude paid for), so it must never fail the job."""
         if not image_url:
             return None
-        return self.fetcher.save_thumbnail(image_url, self.thumbnails_dir)
+        try:
+            return self.fetcher.save_thumbnail(image_url, self.thumbnails_dir)
+        except Exception:
+            log.warning("Couldn't save the thumbnail %s", image_url, exc_info=True)
+            return None
 
     def _from_social(self, url: str, on_stage: StageCallback) -> RecipeDraft:
         on_stage("Fetching the post…")
@@ -120,7 +130,9 @@ class Pipeline:
         )
         if page.truncated:
             draft.warnings.append("The page was very long; only the first part was read.")
-        draft.thumbnail_path = self._thumbnail(page.image_url)
+        # og:image is sometimes relative ("/img/x.jpg"): resolve it against the page
+        image_url = urljoin(url, page.image_url) if page.image_url else None
+        draft.thumbnail_path = self._thumbnail(image_url)
         return draft
 
 

@@ -160,7 +160,9 @@ By default the app is reachable only on your home network. With
 ## Backups and restore
 
 The database is backed up nightly to `/var/lib/meal-planner/backups/meal-planner-YYYY-MM-DD.db`;
-the newest 14 are kept, and `update.sh` makes one before every deploy. Back up now:
+the newest 14 are kept. `update.sh` also makes one before every deploy and keeps a copy of
+it as `meal-planner-before-vX.Y.Z-YYYYMMDDTHHMMSS.db` (the newest 3), so the database from
+before a release's migrations survives that night's backup. Back up now:
 
 ```bash
 sudo deploy/backup.sh

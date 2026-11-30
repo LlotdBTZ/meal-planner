@@ -83,6 +83,21 @@ git_ merge-base --is-ancestor "$TAG^{commit}" "$MAIN" || die "$TAG is not on $MA
 PREVIOUS=$(readlink "$PREFIX/current" 2>/dev/null || true)
 RELEASE="$PREFIX/releases/$TAG"
 
+# The backup service writes today's dated file, which tonight's backup replaces with
+# the migrated database. Keep a copy under its own name (the newest few), so the state
+# from before this release's migrations survives.
+keep_pre_deploy_copy() {
+    local dir=$DATA_DIR/backups latest copy
+    latest=$(find "$dir" -maxdepth 1 -name 'meal-planner-????-??-??.db' -printf '%T@ %p\n' \
+        2>/dev/null | sort -n | tail -n1 | cut -d' ' -f2-)
+    [[ -n $latest ]] || { echo "warning: no backup found to keep a copy of" >&2; return 0; }
+    copy="$dir/meal-planner-before-$TAG-$(date +%Y%m%dT%H%M%S).db"
+    cp -p "$latest" "$copy"
+    log "Kept a copy from before $TAG: $(basename "$copy")"
+    find "$dir" -maxdepth 1 -name 'meal-planner-before-*.db' -printf '%T@ %p\n' \
+        | sort -rn | tail -n +$((KEEP_RELEASES + 1)) | cut -d' ' -f2- | xargs -r rm -f --
+}
+
 healthy() {  # $1: the tag that should now be running; $2: tries (default: health-check's)
     local port
     port=$(sed -n 's/^PORT=//p' "$ENV_FILE" 2>/dev/null | tr -d "\"' " | tail -n1)
@@ -114,6 +129,7 @@ log "Deploying $TAG${PREVIOUS:+ (was $(basename "$PREVIOUS"))}"
 if [[ -f $DATA_DIR/meal-planner.db && -n $PREVIOUS ]]; then
     log "Backing up the database"
     systemctl start meal-planner-backup.service
+    keep_pre_deploy_copy
 fi
 
 if [[ $RELEASE != "$PREVIOUS" ]]; then
