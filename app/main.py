@@ -69,6 +69,7 @@ def create_app(settings: Settings | None = None, runner: jobs.Runner | None = No
     db.migrate(conn)
     jobs.recover_interrupted(conn)
     jobs.prune_old_jobs(conn)
+    jobs.prune_unused_thumbnails(conn, settings.thumbnails_dir)
     conn.close()
 
     worker = jobs.JobWorker(settings.db_path, runner or _pipeline_runner(settings))

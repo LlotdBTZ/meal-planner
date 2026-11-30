@@ -5,6 +5,17 @@ Significant design and architecture decisions, newest first. The design doc
 this log says *why* it was built that way. Earlier decisions are recorded in the design
 doc's revision notes and in PR descriptions.
 
+## 2026-11-29: Unused photos are swept at startup, not deleted per job
+
+- **Decision:** At startup, after old jobs are pruned, `jobs.prune_unused_thumbnails`
+  deletes app-named photo files older than 7 days that no recipe and no remaining job
+  refers to.
+- **Alternatives:** Delete each pruned job's photo as it goes (misses photos from jobs
+  pruned before this change), or prune on a timer (another moving part on the Pi).
+- **Rationale:** One sweep also clears the existing backlog. The age limit means it can
+  never remove a photo a job running right now has just saved, and only names the app
+  generates are touched. Startup runs at every deploy, which is often enough here.
+
 ## 2026-11-29: Fixes from the whole-repo code review
 
 - **Decision:** Four fixes. (1) Amounts must be finite and at most 10,000

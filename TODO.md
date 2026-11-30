@@ -15,8 +15,8 @@
   `sudo deploy/update.sh` from the Pi's checkout, which runs the new script. Auto-deploys
   run the *installed* release's script, so from now on they keep copies too.
 - **Next task:** the three iPhone checks (P1 below), the Shortcut one first since
-  v0.17.1 changed when the Add page starts on its own. Then the P2 thumbnail cleanup, or
-  pick the next feature from the design doc with the owner.
+  v0.17.1 changed when the Add page starts on its own. Then the P3 items, or pick the next
+  feature from the design doc with the owner.
 - **Blockers:** none.
 
 Priority: **P1** do next · **P2** soon · **P3** when convenient. `debt` marks a shortcut
@@ -33,10 +33,6 @@ or known weakness.
 - [ ] **P1** On the iPhone, check that sharing a TikTok through the Shortcut still starts
       reading straight away (Safari should send `Sec-Fetch-Site: none`). A link to
       `/add?url=` from another site should only fill in the box.
-- [ ] **P2** Photos from imports that are never saved stay in `thumbnails/` forever:
-      `prune_old_jobs` drops the job after 7 days but not its downloaded photo (up to 5MB).
-      Delete it when an unsaved job is pruned, if no recipe uses it. From the second
-      code review (2026-11-29).
 - [ ] **P3** Smaller findings from the second code review (2026-11-29):
       turning Cook Mode off while the wake lock is still being requested leaves the screen
       kept awake (`app.js` `initCookMode`); a JSON-LD `recipeIngredient` given as one string
