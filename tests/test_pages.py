@@ -326,6 +326,8 @@ def test_edit_validation_errors_keep_input(client, conn, overrides, message):
     resp = client.post(f"/recipe/{rid}/edit", data=editor_form(**overrides))
     assert resp.status_code == 400
     assert message in resp.text
+    # Bug: the re-shown form's Cancel went to /recipe/None, an error page
+    assert f'<a href="/recipe/{rid}" class="button quiet">Cancel</a>' in resp.text
     assert recipes.get_recipe(conn, rid).name == "Birria Tacos"
 
 

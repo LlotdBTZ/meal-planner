@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -17,6 +18,8 @@ from app.extraction.schema import ExtractionError
 from app.extraction.web import read_capped
 
 __all__ = ["SOCIAL_PLATFORMS", "PostFetcher", "PostMetadata", "detect_platform", "is_url"]
+
+log = logging.getLogger(__name__)
 
 MAX_THUMBNAIL_BYTES = 5 * 1024 * 1024
 _IMAGE_EXTENSIONS = {"image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp"}
@@ -114,7 +117,15 @@ class PostFetcher:
         return path
 
     def save_thumbnail(self, image_url: str, dest_dir: Path) -> str | None:
-        """Save an image locally (CDN links expire). Returns the filename, or None."""
+        """Save an image locally (CDN links expire). Returns the filename, or None.
+
+        A photo is a nice-to-have: any problem with it means no photo, never a failed
+        recipe (it's saved after Claude has already read the recipe).
+        """
+        if not isinstance(image_url, str) or not image_url.lower().startswith(
+            ("http://", "https://")
+        ):
+            return None
         try:
             with self.http.stream("GET", image_url) as resp:
                 content_type = resp.headers.get("content-type", "").split(";")[0].strip()
@@ -122,7 +133,8 @@ class PostFetcher:
                 if resp.status_code != 200 or not ext:
                     return None
                 body = read_capped(resp, MAX_THUMBNAIL_BYTES)
-        except httpx2.HTTPError:
+        except Exception:  # HTTPError, InvalidURL, …: no photo, but say why in the log
+            log.warning("Couldn't save the thumbnail %s", image_url, exc_info=True)
             return None
         if body is None:
             return None

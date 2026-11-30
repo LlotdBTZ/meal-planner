@@ -233,3 +233,28 @@ def test_build_pipeline_from_settings(tmp_path):
     )
     assert p.transcriber is not None
     assert p.extractor.model == "claude-haiku-5-5"
+
+
+class BrokenThumbnailFetcher(FakeFetcher):
+    def save_thumbnail(self, image_url, dest_dir):
+        raise TypeError("a bad image address")
+
+
+def test_a_thumbnail_that_fails_never_fails_the_recipe(tmp_path):
+    # Bug: an error saving the photo, raised after Claude had already read the recipe
+    # (and been paid for), failed the whole job.
+    draft = make(tmp_path, FakeExtractor(FOUND), BrokenThumbnailFetcher()).run(TIKTOK)
+    assert draft.name == "Shrimp" and draft.thumbnail_path is None
+    draft = make(tmp_path, FakeExtractor(FOUND), BrokenThumbnailFetcher(), http=blog_http()).run(
+        "https://blog.example/soup"
+    )
+    assert draft.name == "Shrimp" and draft.thumbnail_path is None
+
+
+def test_a_relative_page_image_is_resolved_against_the_page(tmp_path):
+    fetcher = FakeFetcher()
+    html = BLOG_HTML.replace("https://blog/og.jpg", "/img/og.jpg")
+    make(tmp_path, FakeExtractor(FOUND), fetcher, http=blog_http(html)).run(
+        "https://blog.example/recipes/soup"
+    )
+    assert fetcher.thumbnail_requests == ["https://blog.example/img/og.jpg"]

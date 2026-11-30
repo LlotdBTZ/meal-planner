@@ -123,10 +123,15 @@ document.addEventListener("submit", async (event) => {
   }
 });
 
+// The login page, coming back to this page afterwards.
+function loginUrl() {
+  return `/login?next=${encodeURIComponent(location.pathname + location.search)}`;
+}
+
 // After a save that didn't happen: log in again if the login expired, else say so.
 function saveFailed(error) {
   if (error.loggedOut) {
-    window.location.href = `/login?next=${encodeURIComponent(location.pathname + location.search)}`;
+    window.location.href = loginUrl();
   } else {
     showToast("Couldn't save that. Check your Wi-Fi and try again.");
   }
@@ -479,7 +484,7 @@ function initAdd() {
       let job;
       try {
         const resp = await fetch(`/api/jobs/${id}`, { headers: FETCH_HEADERS });
-        if (resp.status === 401) { window.location = `/login?next=${encodeURIComponent(location.pathname + location.search)}`; return; }
+        if (resp.status === 401) { window.location = loginUrl(); return; }
         if (resp.status === 404) { fail("The app lost track of this recipe. Try again."); return; }
         if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
         job = await resp.json();
@@ -509,14 +514,19 @@ function initAdd() {
     showStage("Starting…");
     steps.lastElementChild.dataset.placeholder = "";
     button.disabled = true;
+    let resp;
     try {
-      const resp = await fetch("/api/jobs", { method: "POST", body: new FormData(form), headers: FETCH_HEADERS });
-      const body = await resp.json();
-      if (!resp.ok) { fail(body.detail || "Couldn't start. Try again."); return; }
-      poll(body.id);
+      resp = await fetch("/api/jobs", { method: "POST", body: new FormData(form), headers: FETCH_HEADERS });
     } catch {
       fail("Couldn't reach the app. Check your Wi-Fi and try again.");
+      return;
     }
+    if (resp.status === 401) { window.location = loginUrl(); return; }
+    // An error page from the server (or a proxy) may not be JSON: that's the app's
+    // problem, not the Wi-Fi's.
+    const body = await resp.json().catch(() => null);
+    if (!resp.ok || !body) { fail(body?.detail || "The app had a problem starting this. Try again."); return; }
+    poll(body.id);
   }
 
   form.addEventListener("submit", (event) => { event.preventDefault(); start(); });

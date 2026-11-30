@@ -318,3 +318,34 @@ test("a job that never finishes is given up on", async () => {
   assert.match(page.error.textContent, /taking too long/);
   assert.deepEqual(steps(page), [["Listening to the video", "failed"]]);
 });
+
+// Bug: Get recipe showed "Not logged in" with a Try again that kept failing, and a
+// server error page (not JSON) was blamed on the Wi-Fi.
+test("Get recipe with an expired login goes to log in, then back to Add", async () => {
+  const fetch = async () => ({ ok: false, status: 401, json: async () => ({ detail: "Not logged in" }) });
+  const page = addPage({ source: "https://youtu.be/abc", fetch });
+  page.app.location.pathname = "/add";
+  page.app.location.search = "?url=https%3A%2F%2Fyoutu.be%2Fabc";
+  await page.form.dispatch("submit");
+  await page.flush();
+  assert.equal(page.app.window.location, "/login?next=%2Fadd%3Furl%3Dhttps%253A%252F%252Fyoutu.be%252Fabc");
+  assert.equal(page.error.hidden, true, "no error message on the way to log in");
+});
+
+test("a server error page when starting is reported as the app's problem, not the Wi-Fi", async () => {
+  const fetch = async () => ({ ok: false, status: 500, json: async () => { throw new SyntaxError("not JSON"); } });
+  const page = addPage({ source: "2 cups rice", fetch });
+  await page.form.dispatch("submit");
+  await page.flush();
+  assert.equal(page.error.hidden, false);
+  assert.equal(page.error.textContent, "The app had a problem starting this. Try again.");
+  assert.equal(page.submit.textContent, "Try again");
+});
+
+test("no connection at all when starting is still blamed on the Wi-Fi", async () => {
+  const fetch = async () => { throw new TypeError("Failed to fetch"); };
+  const page = addPage({ source: "2 cups rice", fetch });
+  await page.form.dispatch("submit");
+  await page.flush();
+  assert.equal(page.error.textContent, "Couldn't reach the app. Check your Wi-Fi and try again.");
+});

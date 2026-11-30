@@ -27,6 +27,17 @@ or known weakness.
 - [ ] **P1** On the iPhone, check that sharing a TikTok through the Shortcut still starts
       reading straight away (Safari should send `Sec-Fetch-Site: none`). A link to
       `/add?url=` from another site should only fill in the box.
+- [ ] **P2** Photos from imports that are never saved stay in `thumbnails/` forever:
+      `prune_old_jobs` drops the job after 7 days but not its downloaded photo (up to 5MB).
+      Delete it when an unsaved job is pruned, if no recipe uses it. From the second
+      code review (2026-11-29).
+- [ ] **P3** Smaller findings from the second code review (2026-11-29):
+      turning Cook Mode off while the wake lock is still being requested leaves the screen
+      kept awake (`app.js` `initCookMode`); a JSON-LD `recipeIngredient` given as one string
+      is sent to Claude a character per line (`web.recipe_to_text`); "-2" as an amount
+      saves as 2 (`parse_quantity` splits on "-"); ingredient-row inputs are 40px, under
+      `--tap` (`style.css` `.ing-row`); ingredient-row fields have `aria-label` but no
+      `<label>` (`_ingredient_row.html`).
 - [ ] **P3** `debt` The plan text ("Mon: Tacos") is built twice: by `plan_text()` in
       `app/listtext.py` and by `updatePlanText()` in `app/static/app.js`, so the page
       can update without a reload. A change to the format must be made in both places.
