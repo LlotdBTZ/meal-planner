@@ -61,7 +61,11 @@
 <div class="action-bar copy-bar">
   <textarea class="visually-hidden" data-notes-text readonly aria-hidden="true" tabindex="-1">{{ notes_text }}</textarea>
   <p class="toast" data-toast role="status" hidden></p>
-  <button type="button" class="primary wide" data-copy>Copy list</button>
+  {# app.js reveals Share and makes Copy the quiet button where the Web Share API exists (HTTPS). #}
+  <div class="bar-buttons">
+    <button type="button" class="primary wide" data-share hidden>Share list</button>
+    <button type="button" class="primary wide" data-copy>Copy list</button>
+  </div>
 </div>
 </section>
 </div>

@@ -108,30 +108,57 @@ async function copyText(text) {
   return ok;
 }
 
-document.addEventListener("click", async (event) => {
-  const button = event.target.closest("[data-copy]");
-  if (!button) return;
-  const text = document.querySelector("[data-notes-text]").value;
+function showToast(message) {
   const toast = document.querySelector("[data-toast]");
-  let ok = false;
-  try { ok = text ? await copyText(text) : false; } catch { ok = false; }
-  if (!text) {
-    toast.textContent = "Nothing to copy. Everything is ticked.";
-  } else if (ok) {
-    toast.textContent = "Copied. Paste it into Notes.";
-  } else {
-    // Last resort: show the text so it can be selected by hand.
-    const area = document.querySelector("[data-notes-text]");
-    area.classList.remove("visually-hidden");
-    area.removeAttribute("aria-hidden");
-    area.rows = Math.min(20, text.split("\n").length + 1);
-    area.focus();
-    area.select();
-    toast.textContent = "Couldn't copy automatically. Select the text above and copy it.";
-  }
+  toast.textContent = message;
   toast.hidden = false;
   clearTimeout(toast._timer);
   toast._timer = setTimeout(() => { toast.hidden = true; }, 4000);
+}
+
+// Copy the list (design 6.6); `okMessage` is what to say when it worked.
+async function copyList(okMessage = "Copied. Paste it into Notes.") {
+  const area = document.querySelector("[data-notes-text]");
+  const text = area.value;
+  if (!text) { showToast("Nothing to copy. Everything is ticked."); return; }
+  let ok = false;
+  try { ok = await copyText(text); } catch { ok = false; }
+  if (ok) { showToast(okMessage); return; }
+  // Last resort: show the text so it can be selected by hand.
+  area.classList.remove("visually-hidden");
+  area.removeAttribute("aria-hidden");
+  area.rows = Math.min(20, text.split("\n").length + 1);
+  area.focus();
+  area.select();
+  showToast("Couldn't copy automatically. Select the text above and copy it.");
+}
+
+// Share the list through the share sheet (design 6.6). Same text as Copy, no title.
+async function shareList() {
+  const text = document.querySelector("[data-notes-text]").value;
+  if (!text) { showToast("Nothing to share. Everything is ticked."); return; }
+  try {
+    await navigator.share({ text });
+  } catch (err) {
+    if (err?.name === "AbortError") return; // closed the sheet: nothing to say
+    await copyList("Couldn't open sharing, so the list was copied instead.");
+  }
+}
+
+// Web Share only exists on https:// (a "secure context"): there, Share leads and
+// Copy steps back to a quiet button. Elsewhere the bar is Copy list alone.
+function initShare() {
+  const share = document.querySelector("[data-share]");
+  if (!share || typeof navigator.share !== "function") return;
+  share.hidden = false;
+  document.querySelector("[data-copy]").classList.replace("primary", "quiet");
+}
+
+initShare();
+
+document.addEventListener("click", (event) => {
+  if (event.target.closest("[data-share]")) shareList();
+  else if (event.target.closest("[data-copy]")) copyList();
 });
 
 // --- Editor: add and remove ingredient rows -----------------------------------------

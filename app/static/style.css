@@ -449,6 +449,9 @@ legend {
   background: var(--surface-2); border-radius: var(--radius-m);
 }
 .clear-week { margin-top: 1.5rem; }
+/* Share list + Copy list side by side, same height whichever one leads */
+.bar-buttons { display: flex; gap: 0.75rem; }
+.bar-buttons button { flex: 1; min-height: 54px; font-size: 1.1rem; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation-duration: 0.01ms !important; }
