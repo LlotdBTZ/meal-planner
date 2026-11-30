@@ -6,9 +6,10 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import FileResponse, RedirectResponse, Response
+from itsdangerous import BadSignature
 
 from app import jobs, recipes
-from app.auth import require_login, safe_next
+from app.auth import get_auth, require_login, safe_next
 from app.deps import Db
 from app.editor import parse_editor_form, safe_thumbnail
 from app.extraction.platforms import MAX_SHARE_TEXT, platform_hosts
@@ -31,9 +32,13 @@ def render(
     return templates.TemplateResponse(request, template, context, status_code=status)
 
 
+def _is_fetch(request: Request) -> bool:
+    return request.headers.get("x-requested-with") == "fetch"
+
+
 def back(request: Request, default: str = "/") -> Response:
     """After a form POST: 204 for fetch() callers, otherwise redirect back."""
-    if request.headers.get("x-requested-with") == "fetch":
+    if _is_fetch(request):
         return Response(status_code=204)
     return RedirectResponse(safe_next(request.query_params.get("next") or default), 303)
 
@@ -199,8 +204,43 @@ async def review_save(request: Request, conn: Db, job_id: int) -> Response:
 # --- This week ---------------------------------------------------------------
 
 
+# --- Undo for removing a meal and clearing the week (design 6.1) ------------------------
+# The change happens straight away; the redirect back to This week carries a signed,
+# short-lived token holding what was removed, and its Undo button posts it back.
+
+UNDO_MAX_AGE = 10 * 60  # seconds
+
+
+def _undo_redirect(request: Request, snapshot: dict[str, list], message: str) -> Response:
+    token = get_auth(request).undo_serializer.dumps({"s": snapshot, "m": message})
+    return RedirectResponse(f"/week?undo={token}", 303)
+
+
+def _read_undo(request: Request, token: str) -> dict[str, Any] | None:
+    """The token's contents if it's genuine, recent and well-formed, else None."""
+    try:
+        data = get_auth(request).undo_serializer.loads(token, max_age=UNDO_MAX_AGE)
+        meals = [(int(rid), str(added)) for rid, added in data["s"]["meals"]]
+        checked = [str(key)[:200] for key in data["s"]["checked"]]
+        return {"meals": meals, "checked": checked, "message": str(data["m"])}
+    except (BadSignature, KeyError, TypeError, ValueError):
+        return None
+
+
+@router.post("/week/undo")
+def week_undo(request: Request, conn: Db, token: str = Form("")) -> Response:
+    undo = _read_undo(request, token)
+    if undo is None:
+        return RedirectResponse("/week?undo_failed=1", 303)
+    recipes.restore_week(conn, undo["meals"], undo["checked"])
+    return RedirectResponse("/week", 303)
+
+
 @router.get("/week")
-def week(request: Request, conn: Db) -> Response:
+def week(request: Request, conn: Db, undo: str = "", undo_failed: str = "") -> Response:
+    undo_notice = _read_undo(request, undo) if undo else None
+    if undo_notice:
+        undo_notice["token"] = undo
     meals = recipes.week_recipes(conn)
     lines = combine(i for r in meals for i in r.ingredients)
     checked = recipes.checked_items(conn)
@@ -216,6 +256,8 @@ def week(request: Request, conn: Db) -> Response:
             "sections": sections,
             "checked": checked,
             "notes_text": to_notes_text(lines, checked),
+            "undo": undo_notice,
+            "undo_failed": bool(undo_failed),
         },
     )
 
@@ -229,14 +271,24 @@ def week_add(request: Request, conn: Db, recipe_id: int) -> Response:
 
 @router.post("/week/remove/{recipe_id}")
 def week_remove(request: Request, conn: Db, recipe_id: int) -> Response:
+    snapshot = recipes.week_snapshot(conn, [recipe_id])
     recipes.remove_from_week(conn, recipe_id)
-    return back(request)
+    # Undo on This week only: on Recipes the + toggles, so tapping it again undoes.
+    from_week = safe_next(request.query_params.get("next") or "/") == "/week"
+    if not from_week or not snapshot["meals"] or _is_fetch(request):
+        return back(request)
+    recipe = recipes.get_recipe(conn, recipe_id)
+    name = recipe.name if recipe else "the meal"
+    return _undo_redirect(request, snapshot, f"Removed {name}.")
 
 
 @router.post("/week/clear")
 def week_clear(request: Request, conn: Db) -> Response:
+    snapshot = recipes.week_snapshot(conn, with_checks=True)
     recipes.clear_week(conn)
-    return back(request, "/week")
+    if not (snapshot["meals"] or snapshot["checked"]) or _is_fetch(request):
+        return back(request, "/week")
+    return _undo_redirect(request, snapshot, "Cleared the week.")
 
 
 @router.post("/week/check")

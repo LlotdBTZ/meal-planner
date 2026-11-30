@@ -83,6 +83,8 @@ class Auth:
         # Without a configured secret, sessions only last until the app restarts.
         secret = settings.session_secret or secrets.token_hex(32)
         self.serializer = URLSafeTimedSerializer(secret, salt="meal-planner-session")
+        # Signs the Undo token for removing a meal or clearing the week (in the URL).
+        self.undo_serializer = URLSafeTimedSerializer(secret, salt="meal-planner-week-undo")
         # Ties sessions to the current password: changing it logs every device out.
         self.fingerprint = hmac.new(
             secret.encode(), self.password.encode(), hashlib.sha256

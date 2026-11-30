@@ -5,6 +5,18 @@
   <h1>This week</h1>
 </header>
 
+{% if undo %}
+<div class="notice week-undo" role="status">
+  <span>{{ undo.message }}</span>
+  <form method="post" action="/week/undo">
+    <input type="hidden" name="token" value="{{ undo.token }}">
+    <button type="submit" class="quiet">Undo</button>
+  </form>
+</div>
+{% elif undo_failed %}
+<div class="notice" role="status">Too late to undo that.</div>
+{% endif %}
+
 {% if meals %}
 <div class="week-layout">
 <section class="week-meals" aria-label="Meals">
@@ -54,7 +66,7 @@
 </section>
 {% endfor %}
 
-<form method="post" action="/week/clear?next=/week" data-confirm="Clear this week's meals and ticks? Your saved recipes stay." class="clear-week">
+<form method="post" action="/week/clear?next=/week" class="clear-week">
   <button type="submit" class="quiet wide">Clear week</button>
 </form>
 
