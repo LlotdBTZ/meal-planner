@@ -517,6 +517,17 @@ def test_pages_link_versioned_assets(client):
         assert '/static/style.css"' not in body and '/static/app.js"' not in body, path
 
 
+def test_wide_layouts_need_height_too():
+    # Bug: a phone on its side (about 844x390) is as wide as a small laptop, so it got
+    # the laptop layout (top tab bar, two columns) with almost no room for content.
+    # The laptop and desktop layouts need enough height as well; phones keep theirs.
+    css = (STATIC_DIR / "style.css").read_text()
+    queries = re.findall(r"@media ([^{]*min-width: (?:48|80)rem[^{]*)\{", css)
+    assert len(queries) == 2, queries
+    for query in queries:
+        assert "min-height: 32rem" in query, query
+
+
 def test_static_files_are_revalidated(client):
     # no-cache: the browser may keep a copy but must check with the Pi before using it
     resp = client.get(asset_url("style.css"))

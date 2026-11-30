@@ -5,6 +5,12 @@ All notable changes to this project are noted here. Versions follow
 
 ## [Unreleased]
 
+### Fixed
+
+- A phone turned sideways got the laptop layout (tab bar at the top, two columns), which
+  left almost no room for the page. It now keeps the phone layout; the laptop layout needs
+  enough height as well as width.
+
 ## [0.11.0] - 2026-11-30
 
 ### Changed
