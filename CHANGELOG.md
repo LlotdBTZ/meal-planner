@@ -5,6 +5,8 @@ All notable changes to this project are noted here. Versions follow
 
 ## [Unreleased]
 
+## [0.15.1] - 2026-11-30
+
 ### Changed
 
 - Phones: the tab bar's labels (Recipes, Add, This week) are a little bigger and easier to
@@ -265,7 +267,8 @@ First release.
 - README covering setup, the iOS share-sheet Shortcut, Instagram cookies, optional
   Tailscale HTTPS, and backup and restore.
 
-[Unreleased]: https://github.com/LlotdBTZ/meal-planner/compare/v0.15.0...HEAD
+[Unreleased]: https://github.com/LlotdBTZ/meal-planner/compare/v0.15.1...HEAD
+[0.15.1]: https://github.com/LlotdBTZ/meal-planner/compare/v0.15.0...v0.15.1
 [0.15.0]: https://github.com/LlotdBTZ/meal-planner/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/LlotdBTZ/meal-planner/compare/v0.13.0...v0.14.0
 [0.13.0]: https://github.com/LlotdBTZ/meal-planner/compare/v0.12.0...v0.13.0
