@@ -430,7 +430,9 @@ immediately (after login, if needed).
   database first, checks `/health`, and rolls back to the previous release if
   the check fails. From v0.4.0 on, the check also requires `/health` to report
   the tag's version, so a restart that left the old code running counts as a
-  failure (`deploy/health-check.sh`).
+  failure (`deploy/health-check.sh`). Run by hand on a tag that's already
+  running and healthy, it changes nothing (`--force` reinstalls it); a running
+  tag that isn't answering is reinstalled.
 - `/health` needs no login and returns `{"status": "ok", "version": "X.Y.Z"}`,
   the version the running release was installed with, so a deploy (or a
   rollback) can be confirmed from any device on the LAN/tailnet without SSH.

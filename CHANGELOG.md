@@ -5,6 +5,12 @@ All notable changes to this project are noted here. Versions follow
 
 ## [Unreleased]
 
+### Changed
+
+- Deploying by hand (`sudo deploy/update.sh`) no longer reinstalls the release that's
+  already running and healthy; it says so and stops. `--force` reinstalls anyway, and a
+  running release that isn't answering is still reinstalled.
+
 ## [0.10.2] - 2026-11-30
 
 ### Fixed
