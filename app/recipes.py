@@ -271,10 +271,6 @@ def week_entries(conn: sqlite3.Connection) -> list[tuple[int, int | None]]:
     return [(r["recipe_id"], r["day"]) for r in rows]
 
 
-def week_recipes(conn: sqlite3.Connection) -> list[Recipe]:
-    return [r for rid in week_recipe_ids(conn) if (r := get_recipe(conn, rid))]
-
-
 def week_snapshot(
     conn: sqlite3.Connection, recipe_ids: list[int] | None = None, with_checks: bool = False
 ) -> dict[str, list]:
