@@ -512,6 +512,9 @@ legend {
   width: auto; padding: 0.4rem 0.6rem;
   background: var(--surface-2); border-color: transparent;
 }
+/* `select:focus` drops the outline and this rule drops its border, so put the
+   standard focus ring back for keyboard users */
+.meal-day select:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; border-color: var(--accent); }
 
 .list-head { margin-top: 2.25rem; }
 .aisle .eyebrow { margin-top: 1.5rem; }

@@ -833,6 +833,28 @@ def test_toggling_a_meal_off_and_on_from_recipes_keeps_its_day(client, conn):
     assert "Wed: Tacos" in client.get("/week").text
 
 
+def test_undo_clear_week_brings_back_remembered_days(client, conn):
+    tacos, soup = make_recipe(conn, "Tacos"), make_recipe(conn, "Soup")
+    recipes.add_to_week(conn, tacos)
+    recipes.add_to_week(conn, soup)
+    recipes.set_week_day(conn, tacos, 2)
+    client.post(f"/week/remove/{tacos}?next=/")
+    resp = client.post("/week/clear?next=/week")
+    token = _undo_token(client.get(resp.headers["location"]).text)
+    client.post("/week/undo", data={"token": token})
+    client.post(f"/week/add/{tacos}?next=/")
+    assert recipes.week_days(conn)[tacos] == 2
+
+
+def test_day_picker_focus_is_visible():
+    # Bug: `.meal-day select { border-color: transparent }` beat `select:focus`, leaving
+    # only a faint halo on focus.
+    css = (STATIC_DIR / "style.css").read_text()
+    assert re.search(
+        r"\.meal-day select:focus-visible\s*\{[^}]*outline: 3px solid var\(--focus\)", css
+    )
+
+
 def test_set_day_failure_without_js_is_a_plain_message(client, conn):
     # Bug: without JS, a meal removed in another tab showed the raw JSON error.
     tacos = make_recipe(conn, "Tacos")

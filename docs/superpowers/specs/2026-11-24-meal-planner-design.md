@@ -178,7 +178,8 @@ without grocery-store integration.
   are grouped under day headings, Monday first, with "No day yet" last; days
   with no meals aren't shown. Meals added from Recipes start with no day, except
   a meal taken off this week and added back (the + on Recipes is the undo
-  there), which goes back on its day; Clear week forgets those days.
+  there), which goes back on its day if it's added back within 7 days. Clear
+  week forgets those days (and Undo of the clear brings them back).
   With JavaScript the day saves as soon as it's picked and the meal moves under
   its new heading (in the order meals were added), keeping focus on the picker,
   and a status line says "Moved Tacos to Wednesday." Focus returns to the
@@ -352,8 +353,8 @@ week_selection
   recipe_id → recipes (one row per chosen meal),
   day (int, nullable: 0 = Monday … 6 = Sunday, null = no day yet)
 week_removed_days
-  recipe_id → recipes, day  -- day of a meal taken off this week, for re-adding;
-                            -- emptied by Clear week
+  recipe_id → recipes, day, removed_at  -- day of a meal taken off this week, used
+                            -- when it's re-added within 7 days; emptied by Clear week
 list_checks
   item_key (text)  -- "already have" ticks for the current week
 extraction_jobs

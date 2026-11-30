@@ -255,6 +255,50 @@ def test_a_meal_taken_off_and_added_back_keeps_its_day(conn):
     assert recipes.week_days(conn)[a] is None
 
 
+def test_taking_a_meal_off_twice_keeps_its_day(conn):
+    # Bug: a second remove (double tap, or the no-JS fallback after a timeout) wiped the
+    # day the first one remembered.
+    a = recipes.create_recipe(conn, Recipe(name="A", ingredients=[]))
+    recipes.add_to_week(conn, a)
+    recipes.set_week_day(conn, a, 2)
+    recipes.remove_from_week(conn, a)
+    recipes.remove_from_week(conn, a)
+    recipes.add_to_week(conn, a)
+    assert recipes.week_days(conn) == {a: 2}
+
+
+def test_a_remembered_day_lasts_a_week(conn):
+    # Rows left from long ago (or by a release that doesn't know them, after a
+    # rollback) don't put a meal back on an old day.
+    a = recipes.create_recipe(conn, Recipe(name="A", ingredients=[]))
+    recipes.add_to_week(conn, a)
+    recipes.set_week_day(conn, a, 2)
+    recipes.remove_from_week(conn, a)
+    conn.execute("UPDATE week_removed_days SET removed_at = '2000-01-01T00:00:00+00:00'")
+    recipes.add_to_week(conn, a)
+    assert recipes.week_days(conn) == {a: None}
+    assert conn.execute("SELECT COUNT(*) FROM week_removed_days").fetchone()[0] == 0
+
+
+def test_undo_clear_week_brings_back_remembered_days(conn):
+    # Bug: Clear week forgot the days of meals taken off earlier, and Undo didn't
+    # bring them back.
+    a = recipes.create_recipe(conn, Recipe(name="A", ingredients=[]))
+    b = recipes.create_recipe(conn, Recipe(name="B", ingredients=[]))
+    recipes.add_to_week(conn, a)
+    recipes.add_to_week(conn, b)
+    recipes.set_week_day(conn, a, 2)
+    recipes.remove_from_week(conn, a)
+    snapshot = recipes.week_snapshot(conn, with_checks=True)
+    assert snapshot["removed_days"] == [[a, 2]]
+    recipes.clear_week(conn)
+    recipes.restore_week(
+        conn, snapshot["meals"], [], dict(snapshot["days"]), dict(snapshot["removed_days"])
+    )
+    recipes.add_to_week(conn, a)
+    assert recipes.week_days(conn)[a] == 2
+
+
 def test_clearing_the_week_forgets_removed_meals_days(conn):
     a = recipes.create_recipe(conn, Recipe(name="A", ingredients=[]))
     recipes.add_to_week(conn, a)
