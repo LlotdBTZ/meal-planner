@@ -34,7 +34,7 @@
         {% if meta %}<span class="card-meta">{{ meta|join(" · ") }}</span>{% endif %}
       </span>
     </a>
-    <form method="post" action="/week/{{ 'remove' if r.in_week else 'add' }}/{{ r.id }}?next=/{% if q %}%3Fq%3D{{ q|urlencode }}{% endif %}" class="week-toggle" data-week-toggle>
+    <form method="post" action="/week/{{ 'remove' if r.in_week else 'add' }}/{{ r.id }}?next={{ ('/?q=' ~ q|urlencode)|urlencode if q else '/' }}" class="week-toggle" data-week-toggle>
       <button type="submit" aria-pressed="{{ 'true' if r.in_week else 'false' }}"
               aria-label="{{ 'Remove ' ~ r.name ~ ' from this week' if r.in_week else 'Add ' ~ r.name ~ ' to this week' }}">
         <svg aria-hidden="true" viewBox="0 0 24 24"><path class="plus" d="M12 7v10M7 12h10"/><path class="tick" d="M7 12.5l3.2 3.2L17 9"/></svg>

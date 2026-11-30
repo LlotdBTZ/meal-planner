@@ -164,6 +164,20 @@ def _card(body, name):
     return match.group(0)
 
 
+@pytest.mark.parametrize("q", ["mac & cheese", "50% off #1", "a+b", "naïve"])
+def test_week_toggle_without_js_comes_back_to_the_same_search(client, conn, q):
+    # Bug: the search was encoded once inside next, so & and # in it split the address.
+    rid = make_recipe(conn, name=q)
+    body = client.get("/", params={"q": q}).text
+    action = html.unescape(
+        re.search(rf'<form method="post" action="(/week/add/{rid}[^"]*)"', body)[1]
+    )
+    resp = client.post(action)
+    assert resp.status_code == 303
+    back = client.get(resp.headers["location"])
+    assert re.search(r'<input id="q"[^>]*value="([^"]*)"', back.text)[1] == html.escape(q)
+
+
 def test_home_lists_recipes_and_searches(client, conn):
     make_recipe(conn, "Birria Tacos")
     make_recipe(conn, "Chicken Curry")
@@ -297,6 +311,9 @@ def test_edit_saves_and_keeps_source(client, conn):
     [
         ({"name": "  "}, "Give the recipe a name"),
         ({"servings": "lots"}, "whole number"),
+        # Bug: isdigit() is true for these, but int() can't read them (a 500)
+        ({"servings": "²"}, "whole number"),
+        ({"servings": "٣"}, "whole number"),
         ({"item": ["", "", ""]}, "at least one ingredient"),
         ({"qty": ["a few", "", ""]}, "isn&#39;t an amount"),
         ({"qty": ["inf", "", ""]}, "isn&#39;t an amount"),
@@ -310,6 +327,20 @@ def test_edit_validation_errors_keep_input(client, conn, overrides, message):
     assert resp.status_code == 400
     assert message in resp.text
     assert recipes.get_recipe(conn, rid).name == "Birria Tacos"
+
+
+def test_notes_keep_their_line_breaks(client, conn):
+    # Bug: notes went through the one-line cleanup, so line breaks became spaces.
+    rid = make_recipe(conn)
+    notes = "  Marinate   overnight. \r\nServe with rice\r\n\r\n\r\n\r\nLeftovers freeze well  "
+    client.post(f"/recipe/{rid}/edit", data=editor_form(notes=notes))
+    saved = recipes.get_recipe(conn, rid).notes
+    assert saved == "Marinate overnight.\nServe with rice\n\nLeftovers freeze well"
+    assert (
+        '<p class="notes">Marinate overnight.\nServe with rice' in client.get(f"/recipe/{rid}").text
+    )
+    client.post(f"/recipe/{rid}/edit", data=editor_form(notes=" \r\n \n "))
+    assert recipes.get_recipe(conn, rid).notes is None
 
 
 def test_delete_recipe_and_thumbnail(client, conn, settings):

@@ -11,7 +11,7 @@ import hmac
 import secrets
 import time
 from collections.abc import Callable
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 from fastapi import APIRouter, Form, HTTPException, Request
 from fastapi.responses import RedirectResponse, Response
@@ -119,8 +119,25 @@ def require_login(request: Request) -> None:
         return
     if request.url.path.startswith("/api/"):
         raise HTTPException(status_code=401, detail="Not logged in")
-    target = request.url.path + (f"?{request.url.query}" if request.url.query else "")
-    raise LoginRequired(target)
+    raise LoginRequired(_come_back_to(request))
+
+
+def _come_back_to(request: Request) -> str:
+    """Where to send the browser after logging in again.
+
+    A GET goes back to the same address. A form POST can't be repeated by a redirect
+    (the browser would GET a POST-only route and see "Method Not Allowed"), so it goes
+    to the page the form said to come back to (its ?next=), else the page it was on
+    (Referer, if it's this app), else home.
+    """
+    if request.method in ("GET", "HEAD"):
+        return request.url.path + (f"?{request.url.query}" if request.url.query else "")
+    if next_path := request.query_params.get("next"):
+        return safe_next(next_path)
+    referer = urlsplit(request.headers.get("referer", ""))
+    if referer.scheme in ("http", "https") and referer.netloc == request.url.netloc:
+        return safe_next(referer.path + (f"?{referer.query}" if referer.query else ""))
+    return "/"
 
 
 def login_redirect(exc: LoginRequired) -> RedirectResponse:

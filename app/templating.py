@@ -10,7 +10,7 @@ from urllib.parse import urlsplit
 from fastapi.templating import Jinja2Templates
 
 from app.grocery import format_quantity
-from app.recipes import SECTIONS
+from app.recipes import SECTIONS, Ingredient, Recipe
 
 TEMPLATES_DIR = Path(__file__).parent / "templates"
 STATIC_DIR = Path(__file__).parent / "static"
@@ -52,14 +52,14 @@ def scaled_quantity(value: float, factor: float) -> str:
     return f"{round(scaled, 2):g}"
 
 
-def ingredient_line(ing) -> str:
+def ingredient_line(ing: Ingredient) -> str:
     """'2 lb beef chuck, cubed' for the recipe view."""
     parts = [qty_input(ing.quantity), ing.unit or "", ing.item]
     text = " ".join(p for p in parts if p)
     return f"{text}, {ing.note}" if ing.note else text
 
 
-def ingredient_amount(ing, factor: float = 1) -> str:
+def ingredient_amount(ing: Ingredient, factor: float = 1) -> str:
     """'2 lb' for the amount column of the recipe view, scaled by `factor`; '' when unstated."""
     qty = scaled_quantity(ing.quantity, factor) if ing.quantity is not None else ""
     return " ".join(p for p in (qty, ing.unit or "") if p)
@@ -68,7 +68,7 @@ def ingredient_amount(ing, factor: float = 1) -> str:
 _PLATFORM_NAMES = {"tiktok": "TikTok", "instagram": "Instagram", "youtube": "YouTube"}
 
 
-def source_label(recipe) -> str:
+def source_label(recipe: Recipe) -> str:
     """Where a recipe came from: 'TikTok', or a site's host like 'seriouseats.com'."""
     if not recipe.source_url:
         return ""

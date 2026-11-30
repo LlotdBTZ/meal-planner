@@ -52,6 +52,9 @@ skip_covered = true
 python_version = "3.11"
 files = ["app"]
 check_untyped_defs = true
+# CLAUDE.md: type hints on public functions (and private ones, while we're at it)
+disallow_untyped_defs = true
+disallow_incomplete_defs = true
 warn_unused_ignores = true
 warn_redundant_casts = true
 
