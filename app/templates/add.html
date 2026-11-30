@@ -19,7 +19,7 @@
   <textarea id="source" name="source" rows="4" required aria-describedby="source-kind"
             placeholder="https://www.tiktok.com/@…">{{ source }}</textarea>
   <p class="hint source-kind" id="source-kind" data-source-kind aria-live="polite"
-     data-link-kinds='{{ link_kinds|tojson }}'></p>
+     data-link-kinds='{{ link_kinds|tojson }}' data-share-text-max="{{ share_text_max }}"></p>
   <button type="submit" class="primary">Get recipe</button>
 </form>
 

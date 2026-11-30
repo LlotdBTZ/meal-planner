@@ -11,7 +11,7 @@ from app import jobs, recipes
 from app.auth import require_login, safe_next
 from app.deps import Db
 from app.editor import parse_editor_form, safe_thumbnail
-from app.extraction.platforms import platform_hosts
+from app.extraction.platforms import MAX_SHARE_TEXT, platform_hosts
 from app.grocery import combine
 from app.listtext import to_notes_text
 from app.recipes import Recipe
@@ -137,7 +137,12 @@ def add(request: Request, conn: Db, url: str = "") -> Response:
         {"label": LINK_LABELS[platform], "domains": domains}
         for platform, domains in platform_hosts().items()
     ]
-    context = {"source": url.strip(), "autostart": bool(url.strip()), "link_kinds": link_kinds}
+    context = {
+        "source": url.strip(),
+        "autostart": bool(url.strip()),
+        "link_kinds": link_kinds,
+        "share_text_max": MAX_SHARE_TEXT,
+    }
     return render(request, conn, "add.html", context)
 
 
