@@ -5,6 +5,8 @@ All notable changes to this project are noted here. Versions follow
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-11-30
+
 ### Changed
 
 - This week: removing a meal or clearing the week can be undone. The top of the page says
@@ -244,7 +246,8 @@ First release.
 - README covering setup, the iOS share-sheet Shortcut, Instagram cookies, optional
   Tailscale HTTPS, and backup and restore.
 
-[Unreleased]: https://github.com/LlotdBTZ/meal-planner/compare/v0.12.0...HEAD
+[Unreleased]: https://github.com/LlotdBTZ/meal-planner/compare/v0.13.0...HEAD
+[0.13.0]: https://github.com/LlotdBTZ/meal-planner/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/LlotdBTZ/meal-planner/compare/v0.11.1...v0.12.0
 [0.11.1]: https://github.com/LlotdBTZ/meal-planner/compare/v0.11.0...v0.11.1
 [0.11.0]: https://github.com/LlotdBTZ/meal-planner/compare/v0.10.2...v0.11.0
