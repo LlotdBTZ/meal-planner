@@ -21,9 +21,6 @@ or known weakness.
 - [ ] **P1** Check the day picker on This week on the iPhone. Picking a day moves the meal
       under that day without a reload, the Set button stays hidden, and Copy list starts
       with "Mon: …".
-- [ ] **P2** `debt` `week_recipes()` in `app/recipes.py` is no longer used by app code.
-      The week page switched to `week_entries()` in #77, and only `tests/test_recipes.py`
-      calls `week_recipes()` now. Remove the function and its test, or keep it on purpose.
 - [ ] **P3** `debt` The plan text ("Mon: Tacos") is built twice: by `plan_text()` in
       `app/listtext.py` and by `updatePlanText()` in `app/static/app.js`, so the page
       can update without a reload. A change to the format must be made in both places.
