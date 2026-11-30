@@ -1,6 +1,8 @@
 .venv/
 venv/
 .env
+.env.*
+!.env.example
 data/
 __pycache__/
 *.pyc
@@ -9,6 +11,9 @@ __pycache__/
 .coverage
 htmlcov/
 *.egg-info/
+.ruff_cache/
+build/
+dist/
 
 # Terraform
 .terraform/
@@ -18,5 +23,8 @@ htmlcov/
 crash.log
 cookies.txt
 
-# Editor
+# Editor and OS
 .vscode/
+.idea/
+*.swp
+.DS_Store
