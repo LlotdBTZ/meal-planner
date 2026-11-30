@@ -2,6 +2,8 @@
 
 Date: 2026-11-24
 Status: Approved by owner 2026-11-24
+Revised 2026-11-29 (awaiting owner approval): Paste button and link label on
+Add (6.1, 6.2.1); Share list on This week (6.1, 6.6).
 
 ## 1. Intent
 
@@ -13,7 +15,7 @@ into a grocery list is manual. Meal Planner removes that work:
 3. The user reviews and corrects the ingredients, then saves the recipe.
 4. Each week the user picks which saved meals to make.
 5. The app combines the ingredients of those meals into one grocery list.
-6. One tap copies the list so it can be pasted into iPhone Notes.
+6. One tap shares the list to iPhone Notes (or copies it to paste there).
 
 It is a personal tool for one person. Sharing with others may come later, so
 the design should not block that, but nothing is built for it now.
@@ -108,7 +110,7 @@ without grocery-store integration.
 │ [1 ] [   ] [onion     ] [diced]│  │ MEAT                          │
 │ [+ add row]  (rows deletable) │   │ ☐ 2 lb beef chuck             │
 │ ⚠ "No amounts in video for 2" │   │ ...                           │
-│ [Save]  [Cancel]              │   │ [Copy list]  [Clear week]     │
+│ [Save]  [Cancel]              │   │ [Share list] [Copy list]      │
 └───────────────────────────────┘   └───────────────────────────────┘
 ```
 
@@ -116,8 +118,10 @@ without grocery-store integration.
   card's check to add/remove it from this week. Tap the card body to open the
   recipe (view, edit, delete, open original link).
 - **Add recipe:** paste a link, or paste raw text (caption, recipe from
-  anywhere). Shows progress while extracting ("Reading caption…",
-  "Listening to video…"), which can take ~10–60s on the Pi.
+  anywhere). A **Paste** button fills the box from the clipboard, and a
+  label under the box says what the app will treat it as ("TikTok video",
+  "Web page", "Recipe text"; see 6.2.1). Shows progress while extracting
+  ("Reading caption…", "Listening to video…"), which can take ~10–60s on the Pi.
 - **Review:** editable form. Each ingredient row: quantity, unit, item, note,
   plus a store-section dropdown. Warnings from extraction shown at the top
   (e.g. "amounts weren't stated for 2 ingredients"). Nothing is saved until
@@ -132,8 +136,10 @@ without grocery-store integration.
     over HTTPS, so on a plain `http://` address the switch says so instead.
 - **This week:** chosen meals at the top (removable), then the combined list
   grouped by store section. Each line can be ticked to mean "already have it";
-  ticked lines are left out of the copy. **Copy list** puts the remaining
-  lines on the clipboard. **Clear week** empties the selection.
+  ticked lines are left out of the copy. **Share list** opens the iOS share
+  sheet with the remaining lines (to send straight to Notes or Reminders);
+  **Copy list** puts them on the clipboard instead (see 6.6). **Clear week**
+  empties the selection.
 
 ### 6.2 Getting a recipe from a link
 
@@ -158,6 +164,43 @@ without grocery-store integration.
 
 Extraction runs in a background task; the Add page polls a status endpoint.
 Only one extraction runs at a time (Pi memory).
+
+### 6.2.1 Paste button and link label (Add page)
+
+Both are browser-only conveniences; the server and extraction are unchanged.
+
+- **Paste** sits next to the "Link or recipe text" box. It reads the
+  clipboard (`navigator.clipboard.readText()`) and replaces the box's
+  contents. It does **not** start extraction: the user sees what was pasted
+  and taps **Get recipe**, so a stray clipboard never costs an API call.
+  - The clipboard can only be read over HTTPS, so the button is shown only
+    when `navigator.clipboard.readText` exists. On plain `http://` it is
+    hidden (not disabled) and the user long-presses the box to paste, as today.
+  - iOS shows its own small "Paste" confirmation bubble the first time; that
+    is expected. If reading fails or is refused, nothing changes and no
+    error is shown. The user can still paste by hand.
+  - An empty clipboard leaves the box as it was.
+- **Link label** is one line of muted text under the box, updated as the
+  user types or pastes. It mirrors the server's rules in
+  `app/extraction/fetch.py` (`is_url`, `detect_platform`) so the label never
+  promises something extraction won't do:
+
+  | Box contains | Label |
+  |---|---|
+  | Nothing | (no label) |
+  | A single link on tiktok.com | TikTok video |
+  | A single link on instagram.com | Instagram post |
+  | A single link on youtube.com / youtu.be | YouTube video |
+  | Any other single http(s) link | Web page |
+  | Anything else | Recipe text |
+
+  If the box holds a link mixed with other words (e.g. TikTok's "Check out
+  this video! https://…"), the server treats it as recipe text, so the label
+  says **Recipe text**. That lets the user notice and trim it down to the
+  link. The label is announced politely to screen readers (`aria-live`).
+  The server renders `fetch.py`'s platform-to-domain list into the Add page,
+  and the label reads it from there, so adding a platform to `fetch.py`
+  updates the label with no second list to keep in step.
 
 ### 6.3 Data
 
@@ -223,10 +266,10 @@ oz, lb, g, kg, ml, l, clove, can, pinch, …), otherwise kept as written.
   ¼ cup when cleaner).
 - No scaling by servings in v1 — each recipe is used as saved.
 
-### 6.6 Copy to Notes
+### 6.6 Share or copy to Notes
 
-Copied text is one line per item, grouped by section, with section names as
-plain lines:
+The list text is one line per item, grouped by section, with section names as
+plain lines. Share and Copy send exactly the same text:
 
 ```
 Produce
@@ -242,6 +285,26 @@ In Notes, select all → tap the checklist button to turn it into a checklist.
 LAN HTTP, fall back to selecting a hidden textarea + `document.execCommand
 ('copy')`, and as a last resort show the text in a box with "Select all" so
 the user can copy manually. With Tailscale HTTPS the modern API works.
+
+**Share list.** Where the browser supports the Web Share API
+(`navigator.share`, which needs HTTPS; iPhone Safari over Tailscale has it),
+the bottom bar shows **Share list** as the main button and **Copy list** as a
+quieter one beside it. Without it (plain `http://`, most Linux desktop
+browsers) the bar shows **Copy list** alone, exactly as before.
+
+- Share calls `navigator.share({ text })` with the list text only (no title
+  or URL), so Notes gets a note that starts with the first section name.
+  The user still taps Notes' checklist button afterwards.
+- If the user closes the share sheet without picking anything, nothing
+  happens and no message is shown.
+- If sharing fails for any other reason, the app falls back to the Copy
+  behaviour above and says so ("Couldn't open sharing, so the list was
+  copied instead.").
+- If every line is ticked, Share shows the same message as Copy ("Nothing
+  to share. Everything is ticked.") and doesn't open the sheet.
+- Share is a browser-only change: no new endpoints or data. The page works
+  without JavaScript as before: the bar's buttons need JS, and the list
+  itself is still readable and tickable.
 
 ### 6.7 Sharing from TikTok/Instagram on iPhone
 

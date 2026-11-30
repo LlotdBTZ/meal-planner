@@ -163,3 +163,42 @@ meal-planner/
 - Check memory use (`systemctl status`) and that Pi-hole still answers DNS
   during an extraction.
 - Write down anything that needs fixing as follow-up issues.
+
+## Follow-up tasks
+
+Added after v0.7.0. Each task is one PR with a CHANGELOG entry under
+`[Unreleased]`; the design changes they build on are in design 6.1, 6.2.1
+and 6.6 (revised 2026-11-29).
+
+### 13. Add page: Paste button and link label (design 6.2.1)
+- `fetch.py`: expose the platform-to-domain list (`_PLATFORM_HOSTS`) through a
+  small public helper so the page can render it. Unit test that it matches
+  `detect_platform` for each platform.
+- `add.html`: a **Paste** button beside the box (`hidden` by default) and a
+  muted `aria-live="polite"` label line under it. Render the platform list
+  into a `data-` attribute as JSON (Jinja `tojson`, so it stays escaped).
+- `app.js`: show Paste only when `navigator.clipboard.readText` exists; on tap,
+  replace the box's contents with a non-empty clipboard and refresh the label;
+  ignore errors and refusals. Don't start the job. Update the label on `input`
+  using the same rules as `is_url` (http/https, a host, no spaces) and the
+  rendered domain list (host equal to or ending in `.` + domain).
+- Route tests (`test_pages.py`): the Add page renders the Paste button hidden,
+  the label region, and a platform list that includes tiktok/instagram/youtube.
+- Manual: iPhone over Tailscale HTTPS (Paste shown, iOS paste bubble, label
+  for a TikTok link, an Instagram link, a blog link, TikTok's "Check out this
+  video! https://…" text → Recipe text); LAN HTTP (Paste hidden).
+
+### 14. This week: Share list (design 6.6)
+- `week.html`: a **Share list** button (`hidden` by default) beside Copy list
+  in the bottom bar.
+- `app.js`: if `navigator.share` exists, show Share list, make it the primary
+  button and Copy list the quiet one. On tap: if every line is ticked, show
+  "Nothing to share. Everything is ticked."; otherwise call
+  `navigator.share({ text })` with the same text Copy uses. An `AbortError`
+  (sheet closed) does nothing; any other error runs the copy path and shows
+  "Couldn't open sharing, so the list was copied instead."
+- Route test: the Week page renders the Share button hidden and Copy visible,
+  so the page is unchanged where sharing isn't available.
+- README "Copying the list": describe Share list (HTTPS only) alongside Copy.
+- Manual: iPhone over Tailscale HTTPS (share to Notes, cancel the sheet,
+  everything ticked); LAN HTTP and desktop Firefox (Copy only, as before).
