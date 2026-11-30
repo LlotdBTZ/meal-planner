@@ -5,6 +5,21 @@ All notable changes to this project are noted here. Versions follow
 
 ## [Unreleased]
 
+## [0.17.2] - 2026-11-30
+
+### Fixed
+
+- Recipe notes keep their line breaks when saved.
+- A Servings value like "²" now shows "Servings should be a whole number" instead of an
+  error page.
+- If your login has expired when you tap a button that changes something, logging in again
+  brings you back to the page you were on instead of an error page. Tap the button again.
+- The Add page no longer shows "Starting…" forever. If the app loses track of the recipe,
+  can't be reached for a while, or takes more than about ten minutes, it says so and lets
+  you try again.
+- Without JavaScript, adding or removing a meal from a search with `&`, `#`, `%` or `+` in
+  it now returns to the same search.
+
 ## [0.17.1] - 2026-11-30
 
 ### Fixed
