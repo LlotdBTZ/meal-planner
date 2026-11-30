@@ -1,7 +1,7 @@
 import pytest
 
-from app.grocery import combine, format_quantity, normalize_unit
-from app.recipes import Ingredient
+from app.grocery import combine, combine_meals, format_quantity, normalize_unit
+from app.recipes import Ingredient, Recipe
 
 
 def ing(item, quantity=None, unit=None, section="Other", note=None):
@@ -181,3 +181,34 @@ def test_lines_sorted_by_store_section_then_name():
 
 def test_empty_input():
     assert combine([]) == []
+
+
+# --- which recipes need each line (design 6.1) ------------------------------------------
+
+
+def test_combine_meals_lists_the_recipes_behind_each_line():
+    tacos = Recipe(name="Birria Tacos", ingredients=[ing("onion", 1), ing("beef chuck", 2, "lb")])
+    soup = Recipe(name="Chicken Soup", ingredients=[ing("onion", 0.5), ing("carrot", 3)])
+    lines = {line.key: line for line in combine_meals([tacos, soup])}
+    assert lines["onion"].sources == ["Birria Tacos", "Chicken Soup"]
+    assert lines["onion"].text == "1½ onion"  # amounts combine exactly as before
+    assert lines["beef chuck"].sources == ["Birria Tacos"]
+    assert lines["carrot"].sources == ["Chicken Soup"]
+
+
+def test_combine_meals_names_a_recipe_once_per_line():
+    stew = Recipe(name="Stew", ingredients=[ing("garlic", 2, "clove"), ing("garlic", 1, "clove")])
+    (line,) = combine_meals([stew])
+    assert line.sources == ["Stew"] and line.text == "3 cloves garlic"
+
+
+def test_combine_meals_matches_combine():
+    meals = [
+        Recipe(name="A", ingredients=[ing("milk", 1, "cup"), ing("salt")]),
+        Recipe(name="B", ingredients=[ing("milk", 0.5, "cups"), ing("pepper", 0.5, "tsp")]),
+    ]
+    plain = combine(i for r in meals for i in r.ingredients)
+    assert [(x.key, x.text, x.section) for x in combine_meals(meals)] == [
+        (x.key, x.text, x.section) for x in plain
+    ]
+    assert all(line.sources == [] for line in plain)

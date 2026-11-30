@@ -16,7 +16,7 @@ import math
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 
-from app.recipes import SECTIONS, Ingredient
+from app.recipes import SECTIONS, Ingredient, Recipe
 
 # Base units: volume in ml, weight in g.
 VOLUME_ML: dict[str, float] = {
@@ -157,6 +157,7 @@ class ListLine:
     item: str
     section: str
     amounts: list[str] = field(default_factory=list)
+    sources: list[str] = field(default_factory=list)  # recipe names, from combine_meals
 
     @property
     def text(self) -> str:
@@ -172,6 +173,7 @@ class _Group:
     key: str
     buckets: dict[tuple[str, str | None], _Bucket] = field(default_factory=dict)
     sections: list[str] = field(default_factory=list)
+    sources: list[str] = field(default_factory=list)
 
 
 def item_key(item: str) -> str:
@@ -202,13 +204,25 @@ def _pick_section(sections: list[str]) -> str:
 
 def combine(ingredients: Iterable[Ingredient]) -> list[ListLine]:
     """Merge ingredients into grocery-list lines, sorted by store section then name."""
+    return _combine((ing, None) for ing in ingredients)
+
+
+def combine_meals(meals: Iterable[Recipe]) -> list[ListLine]:
+    """Like combine(), for whole recipes: each line also lists the recipes it's for
+    (in meal order, each once), so This week can show which meals need it."""
+    return _combine((ing, recipe.name) for recipe in meals for ing in recipe.ingredients)
+
+
+def _combine(pairs: Iterable[tuple[Ingredient, str | None]]) -> list[ListLine]:
     groups: dict[str, _Group] = {}
-    for ing in ingredients:
+    for ing, source in pairs:
         key = item_key(ing.item)
         if not key:
             continue
         group = groups.setdefault(key, _Group(key=key))
         group.sections.append(ing.section)
+        if source is not None and source not in group.sources:
+            group.sources.append(source)
         if ing.quantity is None:
             continue
         unit = normalize_unit(ing.unit)
@@ -228,6 +242,7 @@ def combine(ingredients: Iterable[Ingredient]) -> list[ListLine]:
             item=g.key,
             section=_pick_section(g.sections),
             amounts=[_format_bucket(kind, unit, b) for (kind, unit), b in g.buckets.items()],
+            sources=g.sources,
         )
         for g in groups.values()
     ]

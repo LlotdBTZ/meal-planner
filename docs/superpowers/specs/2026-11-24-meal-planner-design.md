@@ -154,7 +154,10 @@ without grocery-store integration.
   - **Cook Mode** is for cooking from the phone: larger text, tap to cross off
     ingredients and steps as you go, and the screen kept awake (6.1.1).
 - **This week:** chosen meals at the top (removable), then the combined list
-  grouped by store section. Each line can be ticked to mean "already have it";
+  grouped by store section. With two or more meals, each line also says
+  which meals need it, in small text underneath ("Birria Tacos, Soup"), so a
+  meal can be dropped knowing what it takes off the list; the copied text
+  doesn't include this. Each line can be ticked to mean "already have it";
   ticked lines are left out of the copy. **Share list** opens the iOS share
   sheet with the remaining lines (to send straight to Notes or Reminders);
   **Copy list** puts them on the clipboard instead (see 6.6). **Clear week**

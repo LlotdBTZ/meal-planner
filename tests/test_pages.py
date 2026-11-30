@@ -483,6 +483,22 @@ def test_week_list_combines_and_ticks(client, conn):
     assert recipes.checked_items(conn) == set()
 
 
+def test_week_shows_which_meals_need_each_item(client, conn):
+    tacos = make_recipe(conn, "Tacos")  # 2 lb beef chuck, ½ onion (diced)
+    recipes.add_to_week(conn, tacos)
+    body = client.get("/week").text
+    assert "line-from" not in body, "with one meal it's obvious"
+    soup = recipes.create_recipe(
+        conn, Recipe(name="Soup", ingredients=[Ingredient(item="onion", quantity=1)])
+    )
+    recipes.add_to_week(conn, soup)
+    body = client.get("/week").text
+    assert '<small class="line-from">Tacos, Soup</small>' in body  # onion: both meals
+    assert '<small class="line-from">Tacos</small>' in body  # beef chuck: just Tacos
+    # the copied list doesn't change
+    assert "Produce\n1½ onion\nMeat &amp; Seafood\n2 lb beef chuck" in body
+
+
 def test_week_share_and_copy_buttons(client, conn):
     recipes.add_to_week(conn, make_recipe(conn))
     body = client.get("/week").text
