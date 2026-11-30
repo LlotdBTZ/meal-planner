@@ -10,7 +10,7 @@ editing them is.
 Revised 2026-11-30 (approved in #51): on phones the review/edit form
 shows each ingredient as one readable line, opened to edit (6.1, 6.1.2);
 removing a row can be undone.
-Revised 2026-11-30 (awaiting owner approval): a TikTok/Instagram/YouTube
+Revised 2026-11-30 (approved in #54): a TikTok/Instagram/YouTube
 link inside short share text ("Check out this video! https://…") is fetched
 as that link (6.2.1, 6.2.2).
 
