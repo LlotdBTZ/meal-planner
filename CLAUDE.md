@@ -128,6 +128,38 @@ terraform -chdir=infra/github fmt -check && terraform -chdir=infra/github valida
 - Stdlib first; add a dependency only when it clearly earns its RAM on a Pi 3.
 - User-facing errors are plain-English messages, never stack traces.
 
+## Web design and front-end
+Follow web design best practices for every page and UI change:
+- **Mobile-first and responsive.** Design for iPhone Safari first, then
+  enhance for laptop/desktop with `min-width` media queries. No horizontal
+  scrolling; respect `env(safe-area-inset-*)`.
+- **Accessible (WCAG 2.2 AA).** Semantic HTML (`<button>`, `<nav>`, `<main>`,
+  headings in order, `<label>` for every input); text contrast ≥4.5:1 (3:1 for
+  large text and UI parts) in light and dark mode; visible `:focus-visible`
+  outlines; everything usable by keyboard; images get `alt`; use ARIA only
+  when native HTML can't express it, and announce async results
+  (`aria-live`). Don't rely on colour alone to convey meaning.
+- **Touch-friendly.** Tap targets ≥44×44px (`--tap`), enough spacing between
+  them; form inputs ≥16px font so iOS doesn't zoom; use the right
+  `type`/`inputmode`/`autocomplete` on inputs.
+- **Progressive enhancement.** Pages work as plain HTML forms and links; JS
+  improves them but core flows (add, save, plan, list) don't depend on it.
+- **Fast and light.** No frameworks, web fonts, or build step; system font
+  stack; small, lazy-loaded images with width/height set (no layout shift);
+  minimal JS and CSS. Remember the Pi 3 serves it.
+- **Consistent design system.** Reuse the CSS custom properties in
+  `app/static/style.css` (colours, radii, spacing, `--tap`) instead of new
+  one-off values; support `prefers-color-scheme` and
+  `prefers-reduced-motion`.
+- **Clear UX.** One primary action per screen; plain-English labels and
+  errors next to the field they relate to; loading, empty, and error states
+  for every view; confirm destructive actions; preserve user input on error.
+- **Secure front-end.** Autoescaping on, no inline event handlers or
+  `innerHTML` with user data (use `textContent`), CSRF-safe forms (POST for
+  changes).
+- **Verify it.** Check UI changes at phone (~390px) and desktop widths in
+  both colour schemes, and include screenshots in the PR.
+
 ## Claude-specific
 - Read the design and plan before starting a task; say which plan task
   you're on.
