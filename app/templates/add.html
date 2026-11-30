@@ -3,10 +3,11 @@
 {% block content %}
 <header class="page-head">
   <h1>Add a recipe</h1>
+  <p class="lede">Import one from TikTok, Instagram or the web, or paste the recipe itself.</p>
 </header>
 
 <form class="stack" data-add-form {% if autostart %}data-autostart{% endif %}>
-  <label for="source">Paste a link, or the recipe itself</label>
+  <label for="source" class="eyebrow">Link or recipe text</label>
   <textarea id="source" name="source" rows="4" required
             placeholder="https://www.tiktok.com/@…">{{ source }}</textarea>
   <button type="submit" class="primary">Get recipe</button>

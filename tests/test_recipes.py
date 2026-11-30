@@ -89,6 +89,16 @@ def test_list_shows_week_flag(conn):
     assert flags == {"A": True, "B": False}
 
 
+def test_list_includes_servings_and_ingredient_count(conn):
+    recipes.create_recipe(conn, tacos())
+    recipes.create_recipe(conn, Recipe(name="Toast", ingredients=[]))
+    by_name = {r.name: r for r in recipes.list_recipes(conn)}
+    tacos_summary = by_name[tacos().name]
+    assert tacos_summary.servings == tacos().servings
+    assert tacos_summary.ingredient_count == len(tacos().ingredients)
+    assert (by_name["Toast"].servings, by_name["Toast"].ingredient_count) == (None, 0)
+
+
 def test_update_replaces_fields_and_ingredients(conn):
     rid = recipes.create_recipe(conn, tacos())
     before = recipes.get_recipe(conn, rid)

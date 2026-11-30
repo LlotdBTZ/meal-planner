@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#1F4E99" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#111A2B" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#F2F2F7" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
   <link rel="manifest" href="/static/manifest.json">
   <link rel="icon" type="image/png" sizes="192x192" href="/static/icons/icon-192.png">
   <link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">
@@ -23,16 +23,16 @@
   {% block nav %}
   <nav class="tabs" aria-label="Main">
     <a href="/" {% if path == "/" or path.startswith("/recipe") %}aria-current="page"{% endif %}>
-      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 5h16M4 12h16M4 19h10"/></svg>
-      Recipes
+      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M7 3v7a2 2 0 0 0 2 2M11 3v7a2 2 0 0 1-2 2v9M9 3v6M17 21V3c-2 1.5-3 4-3 7v3h3"/></svg>
+      <span>Recipes</span>
     </a>
     <a href="/add" {% if path.startswith("/add") or path.startswith("/review") %}aria-current="page"{% endif %}>
-      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
-      Add
+      <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>
+      <span>Add</span>
     </a>
     <a href="/week" {% if path.startswith("/week") %}aria-current="page"{% endif %}>
-      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 7h14l-1.5 12h-11zM9 7a3 3 0 0 1 6 0"/></svg>
-      This week{% if week_count %} <span class="badge" data-week-count>{{ week_count }}</span>{% endif %}
+      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 4h2.2l2.3 11h10.8l2-8H6.4"/><circle cx="9.5" cy="19.5" r="1.4"/><circle cx="17" cy="19.5" r="1.4"/></svg>
+      <span>This week</span>{% if week_count %} <span class="badge" data-week-count>{{ week_count }}</span>{% endif %}
     </a>
   </nav>
   {% endblock %}

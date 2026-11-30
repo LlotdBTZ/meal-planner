@@ -55,6 +55,8 @@ class RecipeSummary:
     thumbnail_path: str | None
     in_week: bool
     created_at: str
+    servings: int | None = None
+    ingredient_count: int = 0
 
 
 def _now() -> str:
@@ -163,8 +165,10 @@ def get_recipe(conn: sqlite3.Connection, recipe_id: int) -> Recipe | None:
 
 
 def list_recipes(conn: sqlite3.Connection, search: str | None = None) -> list[RecipeSummary]:
-    sql = """SELECT r.id, r.name, r.thumbnail_path, r.created_at,
-                    (w.recipe_id IS NOT NULL) AS in_week
+    sql = """SELECT r.id, r.name, r.thumbnail_path, r.created_at, r.servings,
+                    (w.recipe_id IS NOT NULL) AS in_week,
+                    (SELECT COUNT(*) FROM ingredients i WHERE i.recipe_id = r.id)
+                        AS ingredient_count
              FROM recipes r LEFT JOIN week_selection w ON w.recipe_id = r.id"""
     params: list = []
     if search and search.strip():
@@ -179,6 +183,8 @@ def list_recipes(conn: sqlite3.Connection, search: str | None = None) -> list[Re
             thumbnail_path=r["thumbnail_path"],
             in_week=bool(r["in_week"]),
             created_at=r["created_at"],
+            servings=r["servings"],
+            ingredient_count=r["ingredient_count"],
         )
         for r in conn.execute(sql, params)
     ]

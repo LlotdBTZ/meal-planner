@@ -5,6 +5,14 @@ All notable changes to this project are noted here. Versions follow
 
 ## [Unreleased]
 
+### Changed
+
+- New look: dark, iPhone-style screens with photo recipe cards, a floating tab
+  bar, a full-width photo on each recipe, and the grocery list in grouped cards.
+  Follows the phone's light/dark setting.
+- Recipe cards show servings and ingredient count; a recipe shows where it came
+  from ("From TikTok", "From seriouseats.com") and lists amounts in their own column.
+
 ## [0.5.0] - 2026-11-24
 
 ### Changed

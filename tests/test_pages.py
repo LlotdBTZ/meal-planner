@@ -8,7 +8,7 @@ from app.config import get_settings
 from app.extraction.schema import RecipeDraft
 from app.main import create_app
 from app.recipes import Ingredient, Recipe
-from app.templating import ingredient_line, qty_input
+from app.templating import ingredient_amount, ingredient_line, qty_input, source_label
 
 THUMB = "0123456789abcdef0123456789abcdef.jpg"
 
@@ -87,6 +87,29 @@ def test_ingredient_line():
     assert ingredient_line(Ingredient(item="salt")) == "salt"
 
 
+def test_ingredient_amount():
+    assert ingredient_amount(Ingredient(item="beef", quantity=2, unit="lb")) == "2 lb"
+    assert ingredient_amount(Ingredient(item="onion", quantity=0.5)) == "½"
+    assert ingredient_amount(Ingredient(item="salt", unit="pinch")) == "pinch"
+    assert ingredient_amount(Ingredient(item="salt")) == ""
+
+
+@pytest.mark.parametrize(
+    ("url", "platform", "expected"),
+    [
+        ("https://www.tiktok.com/@c/video/1", "tiktok", "TikTok"),
+        ("https://www.instagram.com/reel/x", "instagram", "Instagram"),
+        ("https://youtu.be/x", "youtube", "YouTube"),
+        ("https://www.seriouseats.com/tacos", "web", "seriouseats.com"),
+        ("https://Cooking.NYTimes.com/r/1", None, "cooking.nytimes.com"),
+        ("not a url", "web", ""),
+        (None, None, ""),
+    ],
+)
+def test_source_label(url, platform, expected):
+    assert source_label(Recipe(name="x", source_url=url, platform=platform)) == expected
+
+
 # --- home ----------------------------------------------------------------------
 
 
@@ -143,10 +166,14 @@ def test_recipe_view(client, conn):
     rid = make_recipe(conn)
     body = client.get(f"/recipe/{rid}").text
     assert "Birria Tacos" in body
-    assert "2 lb beef chuck" in body
-    assert "½ onion, diced" in body
-    assert "Serves 4" in body
-    assert "open the original on TikTok" in body
+    assert '<span class="ing-name">beef chuck</span>' in body
+    assert '<span class="ing-amt">2 lb</span>' in body
+    assert '<span class="ing-name">onion<small>diced</small></span>' in body
+    assert '<span class="ing-amt">½</span>' in body
+    assert "2 ingredients" in body
+    assert "serves 4" in body
+    assert "From TikTok" in body
+    assert 'href="https://www.tiktok.com/@c/video/1"' in body
     assert "Braise the beef" in body
     assert "Add to this week" in body
 
