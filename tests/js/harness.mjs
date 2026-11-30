@@ -131,6 +131,7 @@ export function loadApp({
       return Promise.all((docListeners[type] || []).map((fn) => fn(ev))).then(() => ev);
     },
   };
+  const timers = [];
   const app = vm.createContext({
     document,
     navigator,
@@ -142,13 +143,17 @@ export function loadApp({
     Error,
     Promise,
     JSON,
-    // Timers never fire, so toasts and polling don't keep the test process alive.
-    setTimeout: () => 0,
-    clearTimeout: () => {},
+    // Timers never fire on their own (so toasts and polling don't keep the test process
+    // alive); they're recorded, and a test can fire them with fireTimers().
+    setTimeout: (fn, ms) => timers.push({ fn, ms, cleared: false }),
+    clearTimeout: (id) => { if (timers[id - 1]) timers[id - 1].cleared = true; },
+    AbortController,
     console,
   });
   vm.runInContext(APP_JS, app, { filename: "app/static/app.js" });
   // Let promise chains started by event handlers finish.
   const flush = () => new Promise((resolve) => setImmediate(resolve));
-  return { app, document, flush };
+  /** Fire every pending timer set for `ms` milliseconds, as if that time had passed. */
+  const fireTimers = (ms) => timers.filter((t) => !t.cleared && t.ms === ms).forEach((t) => { t.cleared = true; t.fn(); });
+  return { app, document, flush, timers, fireTimers };
 }

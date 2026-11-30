@@ -4,11 +4,22 @@
 
 const FETCH_HEADERS = { "X-Requested-With": "fetch" };
 
+// A save that gets no answer within this long has failed. Off the home Wi-Fi (on mobile
+// data) the Pi's LAN address never answers, and the request would otherwise hang.
+const SAVE_TIMEOUT_MS = 8000;
+
 // The server answers these fetch() posts with 204 once saved. Anything else is a
-// failure, including a 200 that came from being redirected to the login page:
-// `error.loggedOut` says when that happened (the login expired).
+// failure, including no answer in time, and a 200 that came from being redirected to
+// the login page: `error.loggedOut` says when that happened (the login expired).
 async function post(form, body = new FormData(form)) {
-  const resp = await fetch(form.action, { method: "POST", body, headers: FETCH_HEADERS });
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), SAVE_TIMEOUT_MS);
+  let resp;
+  try {
+    resp = await fetch(form.action, { method: "POST", body, headers: FETCH_HEADERS, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
   if (resp.status === 204) return resp;
   const error = new Error(`HTTP ${resp.status}`);
   error.loggedOut = resp.redirected && new URL(resp.url).pathname === "/login";
