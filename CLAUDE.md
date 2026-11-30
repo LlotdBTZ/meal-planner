@@ -24,6 +24,7 @@ python3 -m venv .venv && .venv/bin/pip install --require-hashes -r requirements-
   && .venv/bin/pip install yt-dlp                             # setup
 ln -sf ../../scripts/git-hooks/pre-commit .git/hooks/pre-commit  # hook: gitleaks + ruff (needs gitleaks)
 .venv/bin/pytest -q --cov                                     # tests + coverage (≥95%)
+node --test 'tests/js/*.test.mjs'                             # app.js tests (Node ≥22, no npm)
 .venv/bin/ruff check . && .venv/bin/ruff format --check .     # lint + format check
 .venv/bin/mypy                                                # type check (app/)
 scripts/lock-deps.sh            # re-lock after changing pyproject.toml deps (--upgrade bumps all)
@@ -57,6 +58,9 @@ terraform -chdir=infra/github fmt -check && terraform -chdir=infra/github valida
 - Network-facing code (yt-dlp, Claude, transcription, HTTP fetch) sits behind
   small interfaces; tests use fakes or recorded fixtures. **Tests never hit
   the network or real APIs** and never need API keys.
+- Browser behaviour in `app/static/app.js` is tested with Node's built-in
+  runner (`tests/js/`): `harness.mjs` runs the real file against a small fake
+  DOM. No npm packages or `package.json`; extend the fake instead.
 - Every bug fix starts with a test that reproduces the bug.
 - Don't weaken or delete a test to make it pass; fix the code or explain why
   the test was wrong in the PR.
@@ -65,7 +69,7 @@ terraform -chdir=infra/github fmt -check && terraform -chdir=infra/github valida
 - Every change lands through a PR into `main`, squash-merged.
 - PR description: what and why, link to the plan task / issue, how it was
   tested, screenshots for UI changes, and any follow-ups.
-- CI must be green (tests + coverage, lint, format, mypy, shellcheck,
+- CI must be green (tests + coverage, JS tests, lint, format, mypy, shellcheck,
   terraform validate, gitleaks, pip-audit, zizmor, actionlint; CodeQL reviewed)
   before merge; branch protection on `main` enforces it. OpenSSF Scorecard runs
   on `main` and weekly (not a PR check); review its code-scanning alerts.
