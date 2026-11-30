@@ -205,3 +205,29 @@ and 6.6 (revised 2026-11-29).
 - README "Copying the list": describe Share list (HTTPS only) alongside Copy.
 - Manual: iPhone over Tailscale HTTPS (share to Notes, cancel the sheet,
   everything ticked); LAN HTTP and desktop Firefox (Copy only, as before).
+
+### 15. Cook Mode: cross off ingredients and steps (design 6.1.1)
+- `recipe.html`: show the Cook Mode switch whenever JS runs (not only with
+  Wake Lock), with a hint for `http://` that the screen may still lock. Give
+  the ingredient list and steps hooks for JS (`data-cross-list`).
+- `app.js`: turning Cook Mode on adds a `cooking` class to the recipe, opens
+  the Steps `<details>`, and wraps each ingredient row's and step's contents
+  in a `<button type="button" aria-pressed="false">` (the `data-scaled` amount
+  moves with it, so scaling keeps working). A tap toggles `aria-pressed`; the
+  first step not crossed off gets `aria-current="step"`. Turning it off
+  unwraps the buttons and clears the cross-offs. Wake Lock as today, only
+  where `navigator.wakeLock` exists.
+- `style.css`: `.cooking` sizes the ingredients and steps at about 1.25×;
+  crossed-off items are struck through in `--muted`; the current step gets an
+  accent bar and bold text. Buttons look like plain text, keep a ≥44px row and
+  a `:focus-visible` outline. Reduced motion respected.
+- JS tests (`tests/js/recipe.test.mjs`): on/off; Steps open; cross and uncross;
+  current step moves on; off clears; scaling keeps cross-offs; on `http://` the
+  switch shows with the hint and no Wake Lock call; Wake Lock taken, released,
+  and taken again on returning to the tab. Extend the fake DOM as needed.
+- Route test: the recipe page renders the hint and the cross-off hooks.
+- Screenshots at 390px and 1280px, light and dark, Cook Mode on with an
+  ingredient and a step crossed off. README: describe Cook Mode if it's
+  mentioned there. CHANGELOG under `[Unreleased]`.
+- Manual: iPhone over Tailscale HTTPS (screen stays awake, cross-offs while
+  cooking) and LAN HTTP (works, with the hint).
