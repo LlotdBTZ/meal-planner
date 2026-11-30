@@ -637,6 +637,14 @@ def test_pages_link_versioned_assets(client):
         assert '/static/style.css"' not in body and '/static/app.js"' not in body, path
 
 
+def test_phone_tab_labels_are_readable():
+    # The phone tab bar's labels were 0.72rem (about 11.5px): too small to read easily.
+    css = (STATIC_DIR / "style.css").read_text()
+    rule = re.search(r"\n\.tabs a \{([^}]*)\}", css).group(1)
+    size = float(re.search(r"font-size: ([\d.]+)rem", rule).group(1))
+    assert size >= 0.8, size
+
+
 def test_wide_layouts_need_height_too():
     # Bug: a phone on its side (about 844x390) is as wide as a small laptop, so it got
     # the laptop layout (top tab bar, two columns) with almost no room for content.

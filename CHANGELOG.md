@@ -5,6 +5,11 @@ All notable changes to this project are noted here. Versions follow
 
 ## [Unreleased]
 
+### Changed
+
+- Phones: the tab bar's labels (Recipes, Add, This week) are a little bigger and easier to
+  read.
+
 ## [0.15.0] - 2026-11-30
 
 ### Added
