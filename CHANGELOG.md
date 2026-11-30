@@ -5,11 +5,15 @@ All notable changes to this project are noted here. Versions follow
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-11-30
+
 ### Added
 
 - This week: put each meal on a day of the week with the picker beside it. Meals are grouped
   under their day, Monday first, and the copied or shared list starts with the plan
   ("Mon: Tacos"). The grocery list is still one list for the whole week.
+- The upgrade adds one column to the database (each meal's day). Meals already picked keep
+  their place with no day, and rolling back to 0.16.0 still works.
 
 ## [0.16.0] - 2026-11-30
 
@@ -285,7 +289,8 @@ First release.
 - README covering setup, the iOS share-sheet Shortcut, Instagram cookies, optional
   Tailscale HTTPS, and backup and restore.
 
-[Unreleased]: https://github.com/LlotdBTZ/meal-planner/compare/v0.16.0...HEAD
+[Unreleased]: https://github.com/LlotdBTZ/meal-planner/compare/v0.17.0...HEAD
+[0.17.0]: https://github.com/LlotdBTZ/meal-planner/compare/v0.16.0...v0.17.0
 [0.16.0]: https://github.com/LlotdBTZ/meal-planner/compare/v0.15.1...v0.16.0
 [0.15.1]: https://github.com/LlotdBTZ/meal-planner/compare/v0.15.0...v0.15.1
 [0.15.0]: https://github.com/LlotdBTZ/meal-planner/compare/v0.14.0...v0.15.0
