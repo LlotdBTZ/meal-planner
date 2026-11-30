@@ -43,7 +43,7 @@ function controlledFetch() {
   return { fetch, calls };
 }
 
-function weekPage(fetch, { unticked = ["onion"] } = {}) {
+function weekPage(fetch, { unticked = ["onion"], meat = [] } = {}) {
   const tacos = meal(1, "Tacos", "0", 1);
   const soup = meal(2, "Soup", "", 0);
   const curry = meal(3, "Curry", "2", 2);
@@ -59,6 +59,10 @@ function weekPage(fetch, { unticked = ["onion"] } = {}) {
     children: { h3: new FakeElement({ text: "Produce" }) },
     all: { '.check[aria-checked="false"] .line': unticked.map((text) => new FakeElement({ text })) },
   });
+  const meatAisle = new FakeElement({
+    children: { h3: new FakeElement({ text: "Meat & Seafood" }) },
+    all: { '.check[aria-checked="false"] .line': meat.map((text) => new FakeElement({ text })) },
+  });
   const toast = new FakeElement({ hidden: true });
   const setButtons = [new FakeElement(), new FakeElement()];
   const location = { pathname: "/week", search: "", href: "" };
@@ -66,7 +70,7 @@ function weekPage(fetch, { unticked = ["onion"] } = {}) {
   for (const g of groups) elements[`[data-day-group="${g.dataset.dayGroup}"]`] = g;
   const page = loadApp({
     elements,
-    all: { "[data-day-group]": groups, ".aisle": [aisle], "[data-day-set]": setButtons },
+    all: { "[data-day-group]": groups, ".aisle": [aisle, meatAisle],"[data-day-set]": setButtons },
     fetch,
     location,
   });
@@ -101,7 +105,7 @@ test("picking a day saves it, moves the meal under that day, and says so", async
   assert.equal(none.hidden, true, "No day yet hides once it's empty");
   assert.equal(mon.hidden, false);
   assert.equal(soup.select.focused, true, "keyboard: focus stays on the picker after the move");
-  assert.equal(area.value, "Mon: Tacos\nWed: Soup, Curry\n\nProduce\nonion");
+  assert.equal(area.value, "Mon: Tacos\nWed: Soup, Curry\n\nProduce\n- onion");
   calls[0].resolve(SAVED);
   await flush();
   assert.equal(soup.select.dataset.saved, "2");
@@ -142,8 +146,19 @@ test("taking every meal off its day drops the plan from the copied list", async 
   await flush();
   assert.equal(mon.hidden, true);
   assert.deepEqual(names(none), ["Soup", "Tacos", "Curry"]);
-  assert.equal(area.value, "Produce\nonion");
+  assert.equal(area.value, "Produce\n- onion");
   assert.equal(toast.textContent, "Curry has no day now.");
+});
+
+test("copied list: items are bulleted and a blank line separates sections", async () => {
+  const { pick, tacos, curry, area, flush } = weekPage(async () => SAVED, {
+    unticked: ["1 onion", "2 garlic"],
+    meat: ["2 lb beef chuck"],
+  });
+  await pick(tacos, "");
+  await pick(curry, "");
+  await flush();
+  assert.equal(area.value, "Produce\n- 1 onion\n- 2 garlic\n\nMeat & Seafood\n- 2 lb beef chuck");
 });
 
 test("a save the server turned down puts the meal back and says so", async () => {
@@ -154,7 +169,7 @@ test("a save the server turned down puts the meal back and says so", async () =>
   assert.equal(none.hidden, false);
   assert.deepEqual(names(wed), ["Curry"]);
   assert.equal(soup.select.value, "", "the picker shows the saved day again");
-  assert.equal(area.value, "Mon: Tacos\nWed: Curry\nNo day: Soup\n\nProduce\nonion");
+  assert.equal(area.value, "Mon: Tacos\nWed: Curry\nNo day: Soup\n\nProduce\n- onion");
   assert.match(toast.textContent, /Couldn't save that. Check your Wi-Fi/);
 });
 

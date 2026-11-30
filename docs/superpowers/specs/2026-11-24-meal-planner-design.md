@@ -17,6 +17,8 @@ Revised 2026-11-29 (approved by owner 2026-11-29): each meal on This week can be
 put on a day of the week, and the copied list starts with that plan (2, 6.1, 6.3,
 6.6). The by-day calendar is no longer a non-goal; anything beyond one day per
 meal in this week still is.
+Revised 2026-11-30 (requested by owner 2026-11-30): the copied/shared list
+bullets each item with "- " and puts a blank line between sections (6.6).
 
 ## 1. Intent
 
@@ -414,15 +416,17 @@ oz, lb, g, kg, ml, l, clove, can, pinch, …), otherwise kept as written.
 
 ### 6.6 Share or copy to Notes
 
-The list text is one line per item, grouped by section, with section names as
-plain lines. Share and Copy send exactly the same text:
+The list text is one line per item, bulleted with "- ", grouped by section,
+with section names as plain lines and a blank line between sections. Share and
+Copy send exactly the same text:
 
 ```
 Produce
-1½ onion
-6 garlic clove
+- 1½ onion
+- 6 garlic clove
+
 Meat & Seafood
-2 lb beef chuck
+- 2 lb beef chuck
 ```
 
 Once at least one meal has a day, the week's plan goes first, one line per
@@ -435,7 +439,7 @@ Wed: Soup, Curry
 No day: Pasta
 
 Produce
-1½ onion
+- 1½ onion
 ```
 
 In Notes, select all → tap the checklist button to turn it into a checklist.

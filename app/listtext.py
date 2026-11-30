@@ -1,7 +1,8 @@
 """Plain-text grocery list for pasting into iPhone Notes (design §6.6).
 
-One line per item, grouped under plain section-name lines, in store-section
-order. Items ticked as "already have it" are left out; empty sections are dropped.
+One "- item" line per item, grouped under plain section-name lines, in store-section
+order, with a blank line between sections. Items ticked as "already have it" are
+left out; empty sections are dropped.
 Once a meal has a day, the week's plan ("Mon: Tacos") goes above the list (but not on
 its own: with everything ticked there's nothing to copy).
 In Notes: paste, select all, tap the checklist button.
@@ -43,11 +44,11 @@ def to_notes_text(
         section = line.section if line.section in by_section else "Other"
         by_section[section].append(line.text)
 
-    out: list[str] = []
-    for section, texts in by_section.items():
-        if texts:
-            out.append(section)
-            out.extend(texts)
-    if not out:
+    blocks = [
+        "\n".join([section, *(f"- {text}" for text in texts)])
+        for section, texts in by_section.items()
+        if texts
+    ]
+    if not blocks:
         return ""  # nothing to buy: nothing to copy, not the plan alone
-    return "\n\n".join(part for part in (plan, "\n".join(out)) if part)
+    return "\n\n".join(part for part in (plan, *blocks) if part)
