@@ -41,27 +41,11 @@ def safe_next(value: str | None) -> str:
     Control characters are refused outright: browsers silently drop tabs and
     newlines in URLs, so "/\t/evil.example" would become "//evil.example".
     """
-    if not value:
+    if not value or not value.startswith("/") or value.startswith(("//", "/\\")):
         return "/"
-
-    candidate = value.strip()
-    if not candidate:
+    if any(ord(c) < 0x20 or ord(c) == 0x7F for c in value):
         return "/"
-
-    # Browsers may treat "\" like "/", so normalize before parsing.
-    normalized = candidate.replace("\\", "")
-    parsed = urlsplit(normalized)
-
-    # Disallow absolute and scheme-based targets; only local paths are allowed.
-    if parsed.scheme or parsed.netloc:
-        return "/"
-    if not normalized.startswith("/"):
-        return "/"
-    if normalized.startswith("//"):
-        return "/"
-    if any(ord(c) < 0x20 or ord(c) == 0x7F for c in normalized):
-        return "/"
-    return normalized
+    return value
 
 
 class LoginRateLimiter:
