@@ -298,15 +298,28 @@ async function copyList(okMessage = "Copied. Paste it into Notes.") {
   let ok = false;
   try { ok = await copyText(text); } catch { ok = false; }
   if (ok) { showToast(okMessage); return; }
-  // Last resort: show the text so it can be selected by hand.
+  // Last resort: show the text, selected, with a Select all button (design 6.6), so it
+  // can be copied by hand. The button selects it again after a stray tap loses it.
   const area = document.querySelector("[data-notes-text]");
   area.value = text;
   area.classList.remove("visually-hidden");
   area.removeAttribute("aria-hidden");
-  area.rows = Math.min(20, text.split("\n").length + 1);
+  area.removeAttribute("tabindex");
+  // short and scrollable: it sits in the sticky bar, and Select all doesn't need it all on show
+  area.rows = Math.min(6, text.split("\n").length + 1);
+  const selectAll = document.querySelector("[data-select-all]");
+  if (selectAll) selectAll.hidden = false;
+  selectNotesText();
+  showToast("Couldn't copy automatically. Tap Select all, then Copy.");
+}
+
+// Select all of the list text in the box. iPhone Safari ignores select() on its own,
+// so the range is set too.
+function selectNotesText() {
+  const area = document.querySelector("[data-notes-text]");
   area.focus();
   area.select();
-  showToast("Couldn't copy automatically. Select the text above and copy it.");
+  area.setSelectionRange(0, area.value.length);
 }
 
 // Share the list through the share sheet (design 6.6). Same text as Copy, no title.
@@ -335,6 +348,7 @@ initShare();
 document.addEventListener("click", (event) => {
   if (event.target.closest("[data-share]")) shareList();
   else if (event.target.closest("[data-copy]")) copyList();
+  else if (event.target.closest("[data-select-all]")) selectNotesText();
 });
 
 // --- Editor: ingredient rows (design 6.1.2) -------------------------------------------
