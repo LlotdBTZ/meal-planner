@@ -358,12 +358,21 @@ def test_build_pipeline_from_settings(tmp_path, monkeypatch):
     p = build_pipeline(get_settings(base))
     assert p.transcriber is None and p.frames is None
     assert p.extractor.model == "claude-opus-5-5"
+    assert p.extractor.effort == "low"
     assert p.thumbnails_dir == tmp_path / "thumbnails"
     p = build_pipeline(
-        get_settings({**base, "TRANSCRIBE_API_KEY": "sk-x", "CLAUDE_MODEL": "claude-haiku-5-5"})
+        get_settings(
+            {
+                **base,
+                "TRANSCRIBE_API_KEY": "sk-x",
+                "CLAUDE_MODEL": "claude-haiku-5-5",
+                "CLAUDE_EFFORT": "max",
+            }
+        )
     )
     assert p.transcriber is not None
     assert p.extractor.model == "claude-haiku-5-5"
+    assert p.extractor.effort == "max"
     monkeypatch.setattr(frames, "find_ffmpeg", lambda: "/usr/bin/ffmpeg")
     assert build_pipeline(get_settings(base)).frames.ffmpeg == "/usr/bin/ffmpeg"
 

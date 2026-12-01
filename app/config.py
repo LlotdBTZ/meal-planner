@@ -22,6 +22,10 @@ def load_dotenv(path: Path) -> None:
         os.environ.setdefault(key, value)
 
 
+EFFORTS = ("low", "medium", "high", "xhigh", "max")
+DEFAULT_EFFORT = "low"
+
+
 @dataclass(frozen=True)
 class Settings:
     app_password: str
@@ -33,6 +37,9 @@ class Settings:
     ytdlp_cookies: Path | None
     data_dir: Path
     port: int
+    claude_effort: str = DEFAULT_EFFORT
+    # The CLAUDE_EFFORT value when it wasn't one of EFFORTS (so startup can say so).
+    unknown_effort: str = ""
 
     @property
     def db_path(self) -> Path:
@@ -59,6 +66,11 @@ def key_warnings(settings: Settings) -> list[str]:
             "OpenAI key. Videos whose recipe is only spoken will fail. Put an OpenAI key "
             "there, or leave it empty to turn transcription off."
         )
+    if settings.unknown_effort:
+        warnings.append(
+            f"CLAUDE_EFFORT={settings.unknown_effort[:20]!r} isn't one of "
+            f"{', '.join(EFFORTS)}; using {DEFAULT_EFFORT}."
+        )
     return warnings
 
 
@@ -68,7 +80,11 @@ def get_settings(env: dict[str, str] | None = None) -> Settings:
         load_dotenv(Path(os.environ.get("MEAL_PLANNER_ENV_FILE", ".env")))
         env = dict(os.environ)
     cookies = env.get("YTDLP_COOKIES", "").strip()
+    effort = env.get("CLAUDE_EFFORT", "").strip().lower() or DEFAULT_EFFORT
+    unknown_effort = "" if effort in EFFORTS else effort
     return Settings(
+        claude_effort=DEFAULT_EFFORT if unknown_effort else effort,
+        unknown_effort=unknown_effort,
         app_password=env.get("APP_PASSWORD", ""),
         session_secret=env.get("SESSION_SECRET", ""),
         anthropic_api_key=env.get("ANTHROPIC_API_KEY", ""),

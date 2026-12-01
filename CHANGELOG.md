@@ -5,6 +5,12 @@ All notable changes to this project are noted here. Versions follow
 
 ## [Unreleased]
 
+### Added
+
+- `CLAUDE_EFFORT` in `.env` sets how hard Claude thinks when reading a recipe (`low`,
+  `medium`, `high`, `xhigh` or `max`; default `low`, as before). Higher effort gets
+  more room and time per request, so a long think isn't cut off.
+
 ## [0.22.0] - 2026-12-01
 
 ### Added
