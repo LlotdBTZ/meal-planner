@@ -47,6 +47,21 @@ class Settings:
         return self.data_dir / "work"
 
 
+def key_warnings(settings: Settings) -> list[str]:
+    """Plain-English warnings about API keys that are set but clearly wrong.
+
+    Never includes the key itself, since these go to the journal.
+    """
+    warnings = []
+    if settings.transcribe_api_key.strip().startswith("sk-ant-"):
+        warnings.append(
+            "TRANSCRIBE_API_KEY looks like an Anthropic (Claude) key, but it must be an "
+            "OpenAI key. Videos whose recipe is only spoken will fail. Put an OpenAI key "
+            "there, or leave it empty to turn transcription off."
+        )
+    return warnings
+
+
 def get_settings(env: dict[str, str] | None = None) -> Settings:
     """Build settings from `env` (defaults to os.environ, after loading .env)."""
     if env is None:

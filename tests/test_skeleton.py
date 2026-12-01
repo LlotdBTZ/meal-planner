@@ -3,7 +3,7 @@ from pathlib import Path
 
 from fastapi.testclient import TestClient
 
-from app.config import get_settings, load_dotenv
+from app.config import get_settings, key_warnings, load_dotenv
 from app.main import create_app
 
 
@@ -43,6 +43,28 @@ def test_settings_from_env():
     assert s.data_dir == Path("/var/lib/mp")
     assert s.ytdlp_cookies == Path("/c.txt")
     assert s.app_password == "pw"
+
+
+def test_anthropic_key_as_transcribe_key_is_flagged():
+    # A real mix-up: the Claude key pasted into TRANSCRIBE_API_KEY, so OpenAI
+    # rejected it the first time a video needed transcribing.
+    warnings = key_warnings(get_settings({"TRANSCRIBE_API_KEY": "sk-ant-fake-not-a-real-key"}))
+    assert len(warnings) == 1
+    assert "TRANSCRIBE_API_KEY" in warnings[0]
+    assert "Anthropic" in warnings[0]
+    assert "sk-ant-fake" not in warnings[0]  # never echo the key
+
+
+def test_ordinary_keys_are_not_flagged():
+    assert key_warnings(get_settings({})) == []
+    assert key_warnings(get_settings({"TRANSCRIBE_API_KEY": "sk-proj-fake"})) == []
+
+
+def test_key_mix_up_is_logged_at_startup(tmp_path, caplog):
+    create_app(get_settings({"DATA_DIR": str(tmp_path), "TRANSCRIBE_API_KEY": "sk-ant-fake"}))
+    assert any(
+        r.levelname == "WARNING" and "TRANSCRIBE_API_KEY" in r.getMessage() for r in caplog.records
+    )
 
 
 def test_dotenv_does_not_override_existing(tmp_path, monkeypatch):

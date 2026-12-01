@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import socket
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
@@ -15,7 +16,7 @@ from fastapi.staticfiles import StaticFiles
 from app import db, jobs
 from app.auth import Auth, LoginRequired, login_redirect
 from app.auth import router as auth_router
-from app.config import Settings, get_settings
+from app.config import Settings, get_settings, key_warnings
 from app.csrf import CrossSiteMiddleware
 from app.routes import api, pages
 from app.templating import STATIC_DIR
@@ -23,6 +24,8 @@ from app.templating import STATIC_DIR
 if TYPE_CHECKING:  # the real pipeline imports yt-dlp; load it only when a job runs
     from app.extraction.pipeline import Pipeline
     from app.extraction.schema import RecipeDraft
+
+logger = logging.getLogger(__name__)
 
 
 class RevalidatedStaticFiles(StaticFiles):
@@ -66,6 +69,8 @@ def _pipeline_runner(settings: Settings) -> jobs.Runner:
 
 def create_app(settings: Settings | None = None, runner: jobs.Runner | None = None) -> FastAPI:
     settings = settings or get_settings()
+    for warning in key_warnings(settings):
+        logger.warning(warning)
 
     conn = db.connect(settings.db_path)
     db.migrate(conn)
