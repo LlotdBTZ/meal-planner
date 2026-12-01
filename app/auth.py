@@ -1,13 +1,15 @@
-"""Single-password login with a long-lived signed session cookie (design §6.8).
+"""Optional single-password login with a long-lived signed session cookie (design §6.8).
 
 All auth lives here so real accounts can replace it later without touching pages:
-routes depend on :func:`require_login` and nothing else.
+routes depend on :func:`require_login` and nothing else. With no ``APP_PASSWORD``
+set, login is off and every page opens without one.
 """
 
 from __future__ import annotations
 
 import hashlib
 import hmac
+import logging
 import secrets
 import time
 from collections.abc import Callable
@@ -19,6 +21,8 @@ from itsdangerous import BadSignature, URLSafeTimedSerializer
 
 from app.config import Settings
 from app.templating import templates
+
+logger = logging.getLogger(__name__)
 
 COOKIE_NAME = "mp_session"
 SESSION_MAX_AGE = 365 * 24 * 60 * 60  # one year: log in once per device
@@ -90,6 +94,17 @@ class Auth:
             secret.encode(), self.password.encode(), hashlib.sha256
         ).hexdigest()[:16]
         self.limiter = LoginRateLimiter()
+        if not self.enabled:
+            # Loud on purpose: a missing .env also lands here, and the app would be open.
+            logger.warning(
+                "APP_PASSWORD is empty: login is OFF and anyone who can reach the app "
+                "can use it. Set APP_PASSWORD in .env to turn login on."
+            )
+
+    @property
+    def enabled(self) -> bool:
+        """Login is on only when a password is configured."""
+        return bool(self.password)
 
     def check_password(self, candidate: str) -> bool:
         if not self.password:
@@ -115,7 +130,8 @@ def get_auth(request: Request) -> Auth:
 
 def require_login(request: Request) -> None:
     """Dependency for every page/API route except login and health."""
-    if get_auth(request).is_valid(request.cookies.get(COOKIE_NAME)):
+    auth = get_auth(request)
+    if not auth.enabled or auth.is_valid(request.cookies.get(COOKIE_NAME)):
         return
     if request.url.path.startswith("/api/"):
         raise HTTPException(status_code=401, detail="Not logged in")
@@ -155,6 +171,8 @@ def _login_page(request: Request, next_path: str, error: str | None, status: int
 
 @router.get("/login")
 def login_form(request: Request, next: str | None = None) -> Response:  # noqa: A002
+    if not get_auth(request).enabled:
+        return RedirectResponse(safe_next(next), status_code=303)
     return _login_page(request, safe_next(next), None, 200)
 
 
@@ -168,12 +186,12 @@ def login_submit(
     next_path = safe_next(next)
     client = request.client.host if request.client else "unknown"
 
+    if not auth.enabled:
+        return RedirectResponse(next_path, status_code=303)
     if auth.limiter.is_blocked(client):
         return _login_page(
             request, next_path, "Too many attempts. Try again in a few minutes.", 429
         )
-    if not auth.password:
-        return _login_page(request, next_path, "APP_PASSWORD isn't set on the server.", 401)
     if not auth.check_password(password):
         auth.limiter.record_failure(client)
         return _login_page(request, next_path, "Wrong password.", 401)

@@ -5,6 +5,12 @@ All notable changes to this project are noted here. Versions follow
 
 ## [Unreleased]
 
+### Changed
+
+- Login is now optional. Leave `APP_PASSWORD` empty in `.env` and every page opens
+  without a password (before, an empty password meant nobody could log in). Set it
+  again to turn login back on.
+
 ## [0.18.2] - 2026-11-30
 
 ### Fixed
