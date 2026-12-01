@@ -14,8 +14,8 @@ pick meals for the week → combined grocery list → copy into iPhone Notes.
   were built the way they are: `docs/DECISIONS.md`. Keep both current.
 - Stack: Python ≥3.11, FastAPI, Jinja2 server-rendered pages, vanilla JS,
   SQLite (stdlib `sqlite3`), yt-dlp, Claude API. No frontend build step.
-- Runs on a Raspberry Pi 3 B+ (1GB RAM) next to Pi-hole: port 8080,
-  systemd, no Docker. Keep memory and dependencies lean.
+- Runs on a Raspberry Pi 3 B+ (1GB RAM) next to Pi-hole: port 8080 by default
+  (optionally 80, README "A simple address"), systemd, no Docker. Keep memory and dependencies lean.
 - GitHub repo settings are managed by Terraform in `infra/github/`.
 
 ## Commands

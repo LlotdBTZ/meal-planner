@@ -42,15 +42,21 @@ To open the app at `http://meal.plans/` instead of `http://<pi-address>:8080`:
 1. **Name:** in Pi-hole's **Local DNS → DNS Records**, point `meal.plans` (or any name) at the
    Pi's IP. Safari treats an unfamiliar name as a search, so type `http://meal.plans` the
    first time, then use a bookmark or the Home Screen app.
-2. **Free port 80:** Pi-hole's admin page uses it. On Pi-hole v6, move it with
-   `sudo pihole-FTL --config webserver.port '8081o,[::]:8081o'` (the same `webserver.port`
-   setting is under **Settings → All settings** in expert mode). The admin page is then at
-   `http://<pi-address>:8081/admin`. Pi-hole v5 serves it with lighttpd instead; change the
-   port there.
+2. **Free port 80:** Pi-hole's admin page uses it. On Pi-hole v6, check the current value
+   with `sudo pihole-FTL --config webserver.port`, then replace only its port-80 entries.
+   For the default (`80or,443os,[::]:80or,[::]:443os`) that's
+   `sudo pihole-FTL --config webserver.port '8081o,443os,[::]:8081o,[::]:443os'`, which keeps
+   HTTPS on 443, then `sudo systemctl restart pihole-FTL` (DNS pauses for a few seconds).
+   The admin page is then at `http://<pi-address>:8081/admin` or `https://pi.hole/admin`.
+   If the Pi has a firewall, allow 8081 from the LAN there. Pi-hole v5 serves the admin
+   page with lighttpd instead; change the port there.
 3. **Move the app:** set `PORT=80` in `/etc/meal-planner/.env`, then
    `sudo systemctl restart meal-planner`. The service is allowed to use port 80 without
-   running as root. Installs from before this option need their systemd unit updated once first:
-   `cd ~/meal-planner && git pull && sudo deploy/install.sh`.
+   running as root. Installs from before v0.20.0 need their systemd unit updated once
+   first, from the release that's running (not from `main`):
+   `cd ~/meal-planner && git fetch --tags && git checkout --quiet v0.20.0 && sudo deploy/install.sh; git checkout --quiet main`
+   (use the newest tag in place of `v0.20.0`). If the app can't use port 80, its log
+   (`journalctl -u meal-planner`) says so and how to fix it.
 4. Check `http://meal.plans/health`, then update the Home Screen app and the Shortcut.
 
 ### Settings (`/etc/meal-planner/.env`)
@@ -77,7 +83,7 @@ reports the new version. If the new release isn't healthy, the previous one is p
 that tag isn't tried again automatically. GitHub can't reach the Pi; the Pi only pulls.
 
 ```bash
-curl http://<pi>:8080/health                    # {"status":"ok","version":"0.3.1"}: what's running
+curl http://<pi>:8080/health                    # {"status":"ok","version":"0.3.1"}: what's running (drop :8080 if PORT=80)
 journalctl -u meal-planner-autodeploy -n 20     # what the last check did
 sudo systemctl disable --now meal-planner-autodeploy.timer   # turn auto-deploy off
 ```
@@ -129,8 +135,10 @@ Websites can't appear in the share sheet, so a Shortcut passes the link to the a
 2. Tap the **ⓘ** (details) → turn on **Show in Share Sheet**. Set it to receive **URLs** and
    **Text**, and if there's no input: **Stop and Respond**.
 3. Add **URL Encode** → input: *Shortcut Input*.
-4. Add **Text** → `http://meal.plans/add?url=` followed by the *URL Encoded Text* variable
-   (use your Pi's address, e.g. `http://<pi-address>:8080`; with Tailscale, your `https://….ts.net` address instead).
+4. Add **Text** → `http://<pi-address>:8080/add?url=` followed by the *URL Encoded Text*
+   variable. Use the address you open the app at: e.g. `http://meal.plans/add?url=` if you set
+   up [a simple address](#a-simple-address-no-port), or your `https://….ts.net` address with
+   Tailscale.
 5. Add **Open URLs** → input: the *Text* from step 4.
 
 In TikTok or Instagram tap **Share → Add to Meal Planner** (it may be under **More**). Safari

@@ -5,6 +5,14 @@ All notable changes to this project are noted here. Versions follow
 
 ## [Unreleased]
 
+### Fixed
+
+- If the app isn't allowed to use its port (e.g. `PORT=80` with a service file from before
+  v0.20.0), it now stops with a plain-English message in its log saying how to fix it,
+  instead of a bare "permission denied" while systemd restarts it every few seconds.
+- README: the Pi-hole port command keeps Pi-hole's HTTPS admin page (443), and the iOS
+  Shortcut step uses the default address.
+
 ## [0.20.0] - 2026-11-30
 
 ### Added
@@ -410,7 +418,17 @@ First release.
 - README covering setup, the iOS share-sheet Shortcut, Instagram cookies, optional
   Tailscale HTTPS, and backup and restore.
 
-[Unreleased]: https://github.com/LlotdBTZ/meal-planner/compare/v0.17.0...HEAD
+[Unreleased]: https://github.com/LlotdBTZ/meal-planner/compare/v0.20.0...HEAD
+[0.20.0]: https://github.com/LlotdBTZ/meal-planner/compare/v0.19.0...v0.20.0
+[0.19.0]: https://github.com/LlotdBTZ/meal-planner/compare/v0.18.2...v0.19.0
+[0.18.2]: https://github.com/LlotdBTZ/meal-planner/compare/v0.18.1...v0.18.2
+[0.18.1]: https://github.com/LlotdBTZ/meal-planner/compare/v0.18.0...v0.18.1
+[0.18.0]: https://github.com/LlotdBTZ/meal-planner/compare/v0.17.5...v0.18.0
+[0.17.5]: https://github.com/LlotdBTZ/meal-planner/compare/v0.17.4...v0.17.5
+[0.17.4]: https://github.com/LlotdBTZ/meal-planner/compare/v0.17.3...v0.17.4
+[0.17.3]: https://github.com/LlotdBTZ/meal-planner/compare/v0.17.2...v0.17.3
+[0.17.2]: https://github.com/LlotdBTZ/meal-planner/compare/v0.17.1...v0.17.2
+[0.17.1]: https://github.com/LlotdBTZ/meal-planner/compare/v0.17.0...v0.17.1
 [0.17.0]: https://github.com/LlotdBTZ/meal-planner/compare/v0.16.0...v0.17.0
 [0.16.0]: https://github.com/LlotdBTZ/meal-planner/compare/v0.15.1...v0.16.0
 [0.15.1]: https://github.com/LlotdBTZ/meal-planner/compare/v0.15.0...v0.15.1
