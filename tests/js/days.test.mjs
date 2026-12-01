@@ -43,7 +43,7 @@ function controlledFetch() {
   return { fetch, calls };
 }
 
-function weekPage(fetch, { unticked = ["onion"], meat = [] } = {}) {
+function weekPage(fetch, { unticked = ["onion"] } = {}) {
   const tacos = meal(1, "Tacos", "0", 1);
   const soup = meal(2, "Soup", "", 0);
   const curry = meal(3, "Curry", "2", 2);
@@ -53,27 +53,32 @@ function weekPage(fetch, { unticked = ["onion"], meat = [] } = {}) {
     group("4", "Fri", "Friday", []),
     group("", "No day", "No day yet", [soup]),
   ];
-  const area = new FakeElement({ value: "" });
-  area.dataset.plan = "Mon: Tacos\nWed: Curry\nNo day: Soup";
+  const area = new FakeElement();
+  const copy = new FakeElement({ selectors: ["[data-copy]"] });
+  const clipboard = { text: null, writeText: async (t) => { clipboard.text = t; } };
   const aisle = new FakeElement({
     children: { h3: new FakeElement({ text: "Produce" }) },
     all: { '.check[aria-checked="false"] .line': unticked.map((text) => new FakeElement({ text })) },
   });
-  const meatAisle = new FakeElement({
-    children: { h3: new FakeElement({ text: "Meat & Seafood" }) },
-    all: { '.check[aria-checked="false"] .line': meat.map((text) => new FakeElement({ text })) },
-  });
   const toast = new FakeElement({ hidden: true });
   const setButtons = [new FakeElement(), new FakeElement()];
   const location = { pathname: "/week", search: "", href: "" };
-  const elements = { "[data-notes-text]": area, "[data-toast]": toast };
+  const elements = { "[data-notes-text]": area, "[data-toast]": toast, "[data-copy]": copy };
   for (const g of groups) elements[`[data-day-group="${g.dataset.dayGroup}"]`] = g;
   const page = loadApp({
     elements,
-    all: { "[data-day-group]": groups, ".aisle": [aisle, meatAisle],"[data-day-set]": setButtons },
+    all: { "[data-day-group]": groups, ".aisle": [aisle],"[data-day-set]": setButtons },
     fetch,
     location,
+    navigator: { clipboard },
   });
+  /** What Copy list puts on the clipboard right now (null: nothing was copied). */
+  const copied = async () => {
+    clipboard.text = null;
+    await page.document.dispatch("click", copy);
+    await page.flush();
+    return clipboard.text;
+  };
   // like a browser: the picker has focus while its value changes
   const pick = (m, day) => {
     page.document.activeElement = m.select;
@@ -82,7 +87,7 @@ function weekPage(fetch, { unticked = ["onion"], meat = [] } = {}) {
   };
   /** The last input was a key press (true) or a tap/click (false). */
   const input = (keyboard) => page.document.dispatch(keyboard ? "keydown" : "pointerdown", page.document.body);
-  return { ...page, tacos, soup, curry, groups, area, toast, location, pick, input, setButtons };
+  return { ...page, tacos, soup, curry, groups, toast, location, pick, input, setButtons, copied };
 }
 
 const names = (g) => g.querySelectorAll(".meal-name").map((n) => n.textContent);
@@ -94,7 +99,7 @@ test("the Set buttons are hidden: a day saves as soon as it's picked", () => {
 
 test("picking a day saves it, moves the meal under that day, and says so", async () => {
   const { fetch, calls } = controlledFetch();
-  const { pick, input, soup, groups: [mon, wed, , none], area, toast, flush } = weekPage(fetch);
+  const { pick, input, soup, groups: [mon, wed, , none], copied, toast, flush } = weekPage(fetch);
   await input(true);
   pick(soup, "2");
   await flush();
@@ -105,7 +110,7 @@ test("picking a day saves it, moves the meal under that day, and says so", async
   assert.equal(none.hidden, true, "No day yet hides once it's empty");
   assert.equal(mon.hidden, false);
   assert.equal(soup.select.focused, true, "keyboard: focus stays on the picker after the move");
-  assert.equal(area.value, "Mon: Tacos\nWed: Soup, Curry\n\nProduce\n- onion");
+  assert.equal(await copied(), "Mon: Tacos\nWed: Soup, Curry\n\nProduce\n- onion");
   calls[0].resolve(SAVED);
   await flush();
   assert.equal(soup.select.dataset.saved, "2");
@@ -126,10 +131,10 @@ test("after a tap, the picker isn't focused again", async () => {
 });
 
 test("everything ticked: nothing to copy, not the plan alone", async () => {
-  const { pick, soup, area, flush } = weekPage(async () => SAVED, { unticked: [] });
+  const { pick, soup, copied, flush } = weekPage(async () => SAVED, { unticked: [] });
   await pick(soup, "2");
   await flush();
-  assert.equal(area.value, "");
+  assert.equal(await copied(), null);
 });
 
 test("a meal moved later in the order goes after the earlier ones", async () => {
@@ -140,37 +145,26 @@ test("a meal moved later in the order goes after the earlier ones", async () => 
 });
 
 test("taking every meal off its day drops the plan from the copied list", async () => {
-  const { pick, tacos, curry, groups: [mon, , , none], area, toast, flush } = weekPage(async () => SAVED);
+  const { pick, tacos, curry, groups: [mon, , , none], copied, toast, flush } = weekPage(async () => SAVED);
   await pick(tacos, "");
   await pick(curry, "");
   await flush();
   assert.equal(mon.hidden, true);
   assert.deepEqual(names(none), ["Soup", "Tacos", "Curry"]);
-  assert.equal(area.value, "Produce\n- onion");
   assert.equal(toast.textContent, "Curry has no day now.");
-});
-
-test("copied list: items are bulleted and a blank line separates sections", async () => {
-  const { pick, tacos, curry, area, flush } = weekPage(async () => SAVED, {
-    unticked: ["1 onion", "2 garlic"],
-    meat: ["2 lb beef chuck"],
-  });
-  await pick(tacos, "");
-  await pick(curry, "");
-  await flush();
-  assert.equal(area.value, "Produce\n- 1 onion\n- 2 garlic\n\nMeat & Seafood\n- 2 lb beef chuck");
+  assert.equal(await copied(), "Produce\n- onion");
 });
 
 test("a save the server turned down puts the meal back and says so", async () => {
-  const { pick, soup, groups: [, wed, , none], area, toast, flush } = weekPage(async () => BROKEN);
+  const { pick, soup, groups: [, wed, , none], copied, toast, flush } = weekPage(async () => BROKEN);
   await pick(soup, "2");
   await flush();
   assert.deepEqual(names(none), ["Soup"]);
   assert.equal(none.hidden, false);
   assert.deepEqual(names(wed), ["Curry"]);
   assert.equal(soup.select.value, "", "the picker shows the saved day again");
-  assert.equal(area.value, "Mon: Tacos\nWed: Curry\nNo day: Soup\n\nProduce\n- onion");
   assert.match(toast.textContent, /Couldn't save that. Check your Wi-Fi/);
+  assert.equal(await copied(), "Mon: Tacos\nWed: Curry\nNo day: Soup\n\nProduce\n- onion");
 });
 
 // Bug: a save that timed out (or lost its connection) was put back, but the server may

@@ -5,6 +5,20 @@ Significant design and architecture decisions, newest first. The design doc
 this log says *why* it was built that way. Earlier decisions are recorded in the design
 doc's revision notes and in PR descriptions.
 
+## 2026-11-30: The copied list's text is built only in app.js
+
+- **Decision:** `listText()` in `app/static/app.js` builds the Copy/Share text (plan
+  and list) from the page when the button is tapped. `app/listtext.py` is gone and the
+  server leaves the copy box empty; it only shows the text if copying fails.
+- **Alternatives:** Keep both builders and add a test that they match (still two places
+  to change for every format tweak, as #95 needed), or fetch the text from the server on
+  each tap (a round trip to the Pi, and Share has to start straight from the tap on iOS).
+- **Rationale:** The server's copy was never used without JS: the box is hidden from
+  sight, screen readers and the keyboard, and Copy and Share are script-only buttons.
+  Reading the page at tap time also means the text always matches what's shown after
+  ticks and day changes, with no state to keep in step. Without JS the list is still on
+  the page to read or select.
+
 ## 2026-11-29: Unused photos are swept at startup, not deleted per job
 
 - **Decision:** At startup, after old jobs are pruned, `jobs.prune_unused_thumbnails`

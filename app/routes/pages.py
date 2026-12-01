@@ -15,7 +15,6 @@ from app.deps import Db
 from app.editor import parse_editor_form, safe_thumbnail
 from app.extraction.platforms import MAX_SHARE_TEXT, platform_hosts
 from app.grocery import combine_meals
-from app.listtext import plan_text, to_notes_text
 from app.recipes import Recipe
 from app.templating import templates
 
@@ -328,7 +327,6 @@ def week(
     meals = [m for m, _ in planned]
     for m, day in planned:
         day_groups[len(recipes.DAYS) if day is None else day]["meals"].append((m, day))
-    plan = plan_text((m.name, day) for m, day in planned)
     return render(
         request,
         conn,
@@ -340,8 +338,6 @@ def week(
             "rank": rank,
             "sections": sections,
             "checked": checked,
-            "plan_text": plan,
-            "notes_text": to_notes_text(lines, checked, plan),
             # which meals need each item, once there's more than one meal to tell apart
             "show_sources": len(meals) > 1,
             "undo": undo_notice,

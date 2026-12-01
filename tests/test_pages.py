@@ -573,13 +573,22 @@ def test_week_list_combines_and_ticks(client, conn):
     body = client.get("/week").text
     assert "1½ onion" in body
     assert "2 lb beef chuck" in body
-    assert "Produce\n- 1½ onion\n\nMeat &amp; Seafood\n- 2 lb beef chuck\n\nSpices\n- salt" in body
+    # sections in store order, each line under its own; app.js copies them in page order
+    produce, meat, spices = (
+        body.index(f'<h3 class="eyebrow">{s}</h3>')
+        for s in ("Produce", "Meat &amp; Seafood", "Spices")
+    )
+    onion, beef, salt = (
+        body.index(f'<span class="line">{t}</span>')
+        for t in ("1½ onion", "2 lb beef chuck", "salt")
+    )
+    assert produce < onion < meat < beef < spices < salt
 
     resp = client.post("/week/check", data={"item_key": "salt", "checked": "1"})
     assert resp.status_code == 303
     body = client.get("/week").text
-    assert 'aria-checked="true"' in body
-    assert "Spices\n- salt" not in body  # ticked items aren't copied
+    # the ticked line stays on the page, ticked; app.js leaves it out of the copy
+    assert body.count('aria-checked="true"') == 1
 
     client.post("/week/check", data={"item_key": "salt", "checked": ""})
     assert recipes.checked_items(conn) == set()
@@ -597,8 +606,8 @@ def test_week_shows_which_meals_need_each_item(client, conn):
     body = client.get("/week").text
     assert '<small class="line-from">Tacos, Soup</small>' in body  # onion: both meals
     assert '<small class="line-from">Tacos</small>' in body  # beef chuck: just Tacos
-    # the copied list doesn't change
-    assert "Produce\n- 1½ onion\n\nMeat &amp; Seafood\n- 2 lb beef chuck" in body
+    # the line itself doesn't change: app.js copies .line, not the meal names
+    assert '<span class="line">1½ onion</span>' in body
 
 
 def test_week_share_and_copy_buttons(client, conn):
@@ -883,7 +892,6 @@ def test_week_groups_meals_by_day(client, conn):
     # every meal has a day picker (labelled for screen readers), set to "No day" for now
     assert f'<label class="visually-hidden" for="day-{tacos}">Day for Tacos</label>' in body
     assert body.count('<option value="" selected>No day</option>') == 3
-    assert "Mon: " not in body, "no plan in the copied text until a meal has a day"
 
     recipes.set_week_day(conn, soup, 0)
     recipes.set_week_day(conn, tacos, 2)
@@ -908,15 +916,8 @@ def test_week_groups_meals_by_day(client, conn):
     # each row says where it sorts within a day (order added), so app.js can place it
     assert re.search(rf'<li data-rank="0">\s*<a href="/recipe/{tacos}"', body)
     assert re.search(rf'<li data-rank="2">\s*<a href="/recipe/{curry}"', body)
-    # the copied text starts with the plan
-    plan = "Mon: Soup\nWed: Tacos\nNo day: Curry"
-    assert f"{plan}\n\nProduce\n" in body
-    assert f'data-plan="{plan}"' in body
-    # Bug: with everything ticked, the plan alone was copied, so "Nothing to copy"
-    # never showed. The plan only comes with a list.
-    for key in ("beef chuck", "onion"):
-        recipes.set_checked(conn, key, True)
-    body = client.get("/week").text
+    # app.js builds the copied text (plan included) from the page when Copy is tapped,
+    # so the server leaves the box empty
     assert re.search(r"data-notes-text[^>]*readonly[^>]*></textarea>", body)
 
 

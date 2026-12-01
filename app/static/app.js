@@ -212,14 +212,32 @@ function moveMeal(meal, day) {
   list.insertBefore(meal, next ?? null);
   to.hidden = false;
   from.hidden = !from.querySelector("ul").lastElementChild;
-  updatePlanText();
 }
 
-// The plan above the copied list ("Mon: Tacos"), rebuilt from the page like the list
-// itself; empty until a meal has a day. Matches app/listtext.py plan_text().
-function updatePlanText() {
-  const area = document.querySelector("[data-notes-text]");
-  if (!area) return;
+function setTicked(button, ticked) {
+  button.setAttribute("aria-checked", String(ticked));
+  button.value = ticked ? "" : "1";
+}
+
+// --- The copied list's text (design 6.6) ----------------------------------------------
+// Built from the page when Copy or Share is tapped, so it always matches what's shown,
+// whatever was ticked or moved since the page loaded. This is the only place the format
+// lives: the server doesn't build it (Copy and Share need this script anyway).
+function listText() {
+  // one block per section: its name, then "- item" lines; a blank line between sections
+  const sections = [];
+  document.querySelectorAll(".aisle").forEach((aisle) => {
+    const items = [...aisle.querySelectorAll('.check[aria-checked="false"] .line')].map((l) => `- ${l.textContent.trim()}`);
+    if (items.length) sections.push([aisle.querySelector("h3").textContent.trim(), ...items].join("\n"));
+  });
+  // the plan only comes with a list: with everything ticked there's nothing to copy
+  if (!sections.length) return "";
+  return [planText(), ...sections].filter(Boolean).join("\n\n");
+}
+
+// The week's plan above the list: one line per day with meals, in page order ("Mon:
+// Tacos, Curry"), then "No day: …". Empty until at least one meal has a day.
+function planText() {
   const out = [];
   let anyDay = false;
   document.querySelectorAll("[data-day-group]").forEach((group) => {
@@ -228,27 +246,7 @@ function updatePlanText() {
     if (group.dataset.dayGroup !== "") anyDay = true;
     out.push(`${group.dataset.short}: ${names.join(", ")}`);
   });
-  area.dataset.plan = anyDay ? out.join("\n") : "";
-  updateNotesText();
-}
-
-function setTicked(button, ticked) {
-  button.setAttribute("aria-checked", String(ticked));
-  button.value = ticked ? "" : "1";
-  updateNotesText();
-}
-
-function updateNotesText() {
-  const area = document.querySelector("[data-notes-text]");
-  if (!area) return;
-  // one block per section: its name, then "- item" lines; a blank line between sections
-  const out = [];
-  document.querySelectorAll(".aisle").forEach((aisle) => {
-    const lines = [...aisle.querySelectorAll('.check[aria-checked="false"] .line')].map((l) => `- ${l.textContent.trim()}`);
-    if (lines.length) out.push([aisle.querySelector("h3").textContent.trim(), ...lines].join("\n"));
-  });
-  // the plan only comes with a list: with everything ticked there's nothing to copy
-  area.value = out.length ? [area.dataset.plan, ...out].filter(Boolean).join("\n\n") : "";
+  return anyDay ? out.join("\n") : "";
 }
 
 // --- Confirm destructive actions --------------------------------------------------
@@ -287,13 +285,14 @@ function showToast(message) {
 
 // Copy the list (design 6.6); `okMessage` is what to say when it worked.
 async function copyList(okMessage = "Copied. Paste it into Notes.") {
-  const area = document.querySelector("[data-notes-text]");
-  const text = area.value;
+  const text = listText();
   if (!text) { showToast("Nothing to copy. Everything is ticked."); return; }
   let ok = false;
   try { ok = await copyText(text); } catch { ok = false; }
   if (ok) { showToast(okMessage); return; }
   // Last resort: show the text so it can be selected by hand.
+  const area = document.querySelector("[data-notes-text]");
+  area.value = text;
   area.classList.remove("visually-hidden");
   area.removeAttribute("aria-hidden");
   area.rows = Math.min(20, text.split("\n").length + 1);
@@ -304,7 +303,7 @@ async function copyList(okMessage = "Copied. Paste it into Notes.") {
 
 // Share the list through the share sheet (design 6.6). Same text as Copy, no title.
 async function shareList() {
-  const text = document.querySelector("[data-notes-text]").value;
+  const text = listText();
   if (!text) { showToast("Nothing to share. Everything is ticked."); return; }
   try {
     await navigator.share({ text });

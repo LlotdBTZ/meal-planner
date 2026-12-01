@@ -36,11 +36,6 @@ or known weakness.
 - [ ] **P1** On the iPhone, check that sharing a TikTok through the Shortcut still starts
       reading straight away (Safari should send `Sec-Fetch-Site: none`). A link to
       `/add?url=` from another site should only fill in the box.
-- [ ] **P3** `debt` The copied list text is built twice: the plan ("Mon: Tacos") by
-      `plan_text()` and the items by `to_notes_text()` in `app/listtext.py`, and both by
-      `updatePlanText()`/`updateNotesText()` in `app/static/app.js`, so the page can
-      update without a reload. A change to the format (like #95's bullets) must be made
-      in both places. The tests cover each one separately, not that they match.
 - [ ] **P3** `debt` The week page loads each meal with its own `get_recipe()` call
       (one query per meal). That's fine for about 10 meals on a Pi. Batch the queries if
       the page gets slow.
