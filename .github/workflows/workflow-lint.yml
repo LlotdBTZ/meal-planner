@@ -12,6 +12,11 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: workflow-lint-${{ github.ref }}
+  # a new push to a PR replaces its stale run; runs on main queue instead
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   zizmor:
     name: zizmor

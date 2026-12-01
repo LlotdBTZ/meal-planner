@@ -15,6 +15,11 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: dependency-audit-${{ github.ref }}
+  # a new push to a PR replaces its stale run; runs on main queue instead
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   pip-audit:
     name: pip-audit

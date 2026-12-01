@@ -58,5 +58,3 @@ or known weakness.
       only the user can start a fetch, so this was left out on purpose (see
       `docs/DECISIONS.md`, 2026-11-29 code-review fixes). Revisit if the app is ever
       reachable from outside.
-- [ ] **P3** Optional CI item from the hardening roadmap: tidy up zizmor's `pedantic`
-      suggestions (7 low).
