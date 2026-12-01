@@ -2,24 +2,20 @@
 
 ## Start here next time
 
-- **Current state (2026-11-30):** v0.18.0 is tagged (on #96's commit `a7b9132`) and its
-  GitHub Release is published; the Pi's auto-deploy timer should install it within about
-  15 minutes. **Not yet confirmed on the Pi:** check `/health` reports 0.18.0 (database
-  stays at migration 3). v0.18.0 has one change, #95: the
+- **Current state (2026-11-30):** v0.18.0 is tagged (on #96's commit `a7b9132`),
+  released, and running on the Pi (`/health` reports 0.18.0; database at migration 3).
+  v0.18.0 has one change, #95: the
   copied/shared list bullets each item with "- " and puts a blank line between sections
   (design 6.6). `main` is green: 441 pytest (98% coverage), 104 JS tests, ruff, mypy
   (`disallow_untyped_defs`), shellcheck, CI, CodeQL, pip-audit, gitleaks. Both whole-repo
   code reviews are fully fixed, across v0.17.1–v0.17.5 (#81, #83, #86, #89, #92).
 - **Pre-deploy backups:** since v0.17.3, `update.sh` keeps
-  `backups/meal-planner-before-<tag>-<time>.db` (newest 3). The Pi has copies from before
-  v0.17.3, v0.17.4 and v0.17.5. All three deploys happened between auto-deploy timer runs,
-  so they look to have been manual `sudo deploy/update.sh` runs from the Pi's checkout;
-  the timer hasn't made one yet (see P2 below).
-- **Next task:** confirm v0.18.0 is live (`/health`). If the timer installed it rather
-  than a manual `update.sh`, this is also the chance to close the P2 backup check below.
-  Then the iPhone checks (P1 below), the
-  Shortcut one first since v0.17.1 changed when the Add page starts on its own. Then
-  pick the next feature from the design doc with the owner, or the remaining P3 items.
+  `backups/meal-planner-before-<tag>-<time>.db` (newest 3). v0.17.3–v0.17.5 were deployed
+  by hand; v0.18.0 was the first release the auto-deploy timer installed by itself, and
+  it made its `meal-planner-before-v0.18.0-…` copy, so the timer's path works on the Pi.
+- **Next task:** the iPhone checks (P1 below), the Shortcut one first since v0.17.1
+  changed when the Add page starts on its own. Then pick the next feature from the
+  design doc with the owner, or the remaining P3 items.
 - **Blockers:** none.
 
 Priority: **P1** do next · **P2** soon · **P3** when convenient. `debt` marks a shortcut
@@ -40,10 +36,6 @@ or known weakness.
 - [ ] **P1** On the iPhone, check that sharing a TikTok through the Shortcut still starts
       reading straight away (Safari should send `Sec-Fetch-Site: none`). A link to
       `/add?url=` from another site should only fill in the box.
-- [ ] **P2** After the next release that the auto-deploy timer installs by itself (check
-      `journalctl -u meal-planner-autodeploy.service` shows "Deploying"), confirm
-      `/var/lib/meal-planner/backups` gains a `meal-planner-before-<tag>-…` copy. v0.17.3,
-      v0.17.4 and v0.17.5 were deployed by hand, so the timer's path is untested on the Pi.
 - [ ] **P3** `debt` The copied list text is built twice: the plan ("Mon: Tacos") by
       `plan_text()` and the items by `to_notes_text()` in `app/listtext.py`, and both by
       `updatePlanText()`/`updateNotesText()` in `app/static/app.js`, so the page can
