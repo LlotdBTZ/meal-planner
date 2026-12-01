@@ -10,6 +10,9 @@ All notable changes to this project are noted here. Versions follow
 - If the app isn't allowed to use its port (e.g. `PORT=80` with a service file from before
   v0.20.0), it now stops with a plain-English message in its log saying how to fix it,
   instead of a bare "permission denied" while systemd restarts it every few seconds.
+- If `TRANSCRIBE_API_KEY` holds an Anthropic (Claude) key, the app now warns in its log
+  at startup. It must be an OpenAI key, or empty to read captions only; before, the
+  mix-up only showed up as "key missing or invalid" on the first spoken-recipe video.
 - README: the Pi-hole port command keeps Pi-hole's HTTPS admin page (443), and the iOS
   Shortcut step uses the default address.
 
