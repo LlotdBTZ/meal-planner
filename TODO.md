@@ -30,10 +30,14 @@
   so an existing Pi needs it once; without it the backup is skipped. The owner first
   wanted no OpenAI, so frames came first; once an OpenAI key was set they chose speech
   first, as it costs ~$0.006/min against ~$0.10–0.15 for 20 frames on Opus 5.5 (about
-  half that on Sonnet 5.5). **Neither speech-to-text nor frames has run on the Pi
-  yet:** the "spoken recipe" video the owner tried (job 34, 2026-12-01 09:32) was read
-  from its caption, on v0.20.1 with Opus 5.5, and no video job has run since. Check
-  `extraction_jobs.stage` in the database to see which step a job ended on.
+  half that on Sonnet 5.5). **Speech-to-text works on the Pi** (2026-12-01, v0.22.0,
+  Sonnet 5.5): of 7 videos (jobs 40–46), 4 were read from the transcript (Garlic
+  Parmesan Chicken Bites, Garlic Butter Steak & Potatoes, Pepperoni Stromboli,
+  Creamy Crockpot White Chicken Chili; 17–19 s each, 9–14 ingredients) and 3 from
+  the caption (8–12 s). Spoken recipes rarely say amounts, so those come back with
+  "Amounts weren't given…" warnings. **The frames backup hasn't run on a real video
+  yet** (P1 below). Check `extraction_jobs.stage` in the database to see which step a
+  job ended on.
   The Pi's `TRANSCRIBE_API_KEY` now holds a fresh OpenAI key, which the owner checked
   with `curl` and got `200`. v0.20.1 (#117, #118) explains a refused port at startup and
   warns when `TRANSCRIBE_API_KEY` holds an Anthropic (`sk-ant-`) key. That mix-up was on
@@ -74,7 +78,8 @@ or known weakness.
 ## Open
 
 - [ ] **P3** Watch the app's memory after photo posts. After the first one (job 39) it
-      peaked at 165 MB and stayed at 125 MB, against ~36 MB before, likely Python
+      peaked at 165 MB and stayed at 125 MB (132 MB after 7 more video jobs, peak
+      unchanged), against ~36 MB before, likely Python
       keeping memory it used for the photos (base64 copies). That's under the 300 MB
       `MemoryMax`, but if `systemctl status meal-planner` shows it climbing with each
       photo post, encode and send the photos one at a time or cap them lower. Also note
@@ -85,14 +90,14 @@ or known weakness.
       If TikTok changes it, photo posts fall back to "Couldn't get this photo post's
       photos" (a warning is logged). `MAX_PHOTOS` is 20; TikTok allows up to 35, so a
       long slideshow's last photos are skipped. Raise it if a recipe gets cut off.
-- [ ] **P1** Try real videos on the Pi, each with **no recipe in the caption** (or the
-      caption pass ends it): one with a spoken recipe ("Listening to the video…", then
-      "Reading the transcript…") and a few whose recipe is only shown on screen with
-      music ("Watching the video…", then the "Read from on-screen text" warning). Then
-      check `extraction_jobs` for the step each ended on, the time it took, that the
-      app stays under `MemoryMax` (`systemctl status meal-planner` shows the peak), and
-      the cost in the Claude Console and OpenAI's usage page. Tune `MAX_FRAMES` /
-      `MIN_INTERVAL_S` in `app/extraction/frames.py` if needed.
+- [ ] **P1** Try the frames backup on the Pi: a few videos whose recipe is only shown
+      on screen, with music and no speech, and no recipe in the caption ("Watching the
+      video…", then the "Read from on-screen text" warning). This is the first time
+      ffmpeg runs on a real video. Then check `extraction_jobs` for the step each ended
+      on, the time it took, that the app stays under `MemoryMax`
+      (`systemctl status meal-planner` shows the peak), and the cost in the Claude
+      Console. Tune `MAX_FRAMES` / `MIN_INTERVAL_S` in `app/extraction/frames.py` if
+      needed. (The spoken-recipe check is done: jobs 43–46.)
 - [ ] **P1** Check that Sonnet 5.5 reads recipes as well as Opus did: review the first
       few recipes it extracts (captions, transcripts and frames). If quality drops,
       set `CLAUDE_MODEL=claude-opus-5-5` back on the Pi and restart. The Claude
