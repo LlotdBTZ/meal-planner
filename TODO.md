@@ -2,17 +2,23 @@
 
 ## Start here next time
 
-- **Current state (2026-12-01):** v0.20.1 is tagged (on #119's commit `ad188db`) and
-  released; the Pi auto-deploys it (at tagging time `/health` still said 0.20.0, so
-  confirm it now says 0.20.1). It's a fixes-only release: #117 exits with a
-  plain-English message when the app may not bind its port, and #118 logs a startup
-  warning when `TRANSCRIBE_API_KEY` holds an Anthropic (`sk-ant-`) key. That mix-up was
-  on the Pi since setup and only surfaced on the first spoken-only recipe video, as
-  "The transcription API key is missing or invalid" (OpenAI rejected the Claude key).
-  The owner doesn't want OpenAI, so the Pi is to run **captions only** with
-  `TRANSCRIBE_API_KEY` empty; spoken-only videos then ask the user to paste the
-  ingredients. v0.20.0 runs on the Pi at **`http://meal.plans/`** (port 80; database
-  at migration 3) with **login off** (`APP_PASSWORD` empty). v0.20.0
+- **Current state (2026-12-01):** v0.21.0 is tagged (on #122's commit `5d7e129`) and
+  released; the Pi auto-deploys it (at tagging time `/health` still said 0.20.1, so
+  confirm it now says 0.21.0). v0.21.0 (#121) reads videos in this order, cheapest
+  first: caption → speech-to-text (OpenAI, if `TRANSCRIBE_API_KEY` is set) → on-screen
+  text as the backup: up to 20 keyframes taken with the system `ffmpeg`
+  (`app/extraction/frames.py`) and sent to Claude as images. The backup also runs when
+  transcription fails. `install.sh` and CI install `ffmpeg`, but release updates don't,
+  so the Pi needs it once (P1 below); until then the backup is skipped. The owner first
+  wanted no OpenAI, so frames came first; once an OpenAI key was set they chose speech
+  first, as it costs ~$0.006/min against ~$0.10–0.15 for 20 frames on Opus 5.5.
+  The Pi's `TRANSCRIBE_API_KEY` now holds a fresh OpenAI key, which the owner checked
+  with `curl` and got `200`. v0.20.1 (#117, #118) explains a refused port at startup and
+  warns when `TRANSCRIBE_API_KEY` holds an Anthropic (`sk-ant-`) key. That mix-up was on
+  the Pi since setup and only surfaced on the first spoken-only video ("The
+  transcription API key is missing or invalid"). The Pi runs at
+  **`http://meal.plans/`** (port 80; database at migration 3) with **login off**
+  (`APP_PASSWORD` empty). v0.20.0
   (#112) lets the app run on port 80: the systemd unit gains only `CAP_NET_BIND_SERVICE`,
   `PORT` still defaults to 8080 (README "A simple address", `docs/DECISIONS.md`). On the
   Pi, Pi-hole's admin page moved to `8081o,443os,…` (the nftables firewall allows 8081,
@@ -26,7 +32,7 @@
   must match the host; requests with neither header pass. That replaces the `SameSite`
   cookie as CSRF protection (design 6.8). Earlier, v0.18.x bulleted the copied list
   (#95), built its text only in `app.js` (#99, #100) and added **Select all** to the
-  copy fallback box (#105). `main` is green: 472 pytest (98% coverage), 105 JS tests,
+  copy fallback box (#105). `main` is green: 497 pytest (98% coverage), 105 JS tests,
   ruff, mypy (`disallow_untyped_defs`), shellcheck, CI, CodeQL, pip-audit, gitleaks,
   zizmor. Both whole-repo code reviews are fully fixed, across v0.17.1–v0.17.5 (#81,
   #83, #86, #89, #92). Every design-doc feature is built except reordering ingredient
@@ -35,7 +41,8 @@
   `backups/meal-planner-before-<tag>-<time>.db` (newest 3). v0.17.3–v0.17.5 were deployed
   by hand; v0.18.0 was the first release the auto-deploy timer installed by itself, and
   it made its `meal-planner-before-v0.18.0-…` copy, so the timer's path works on the Pi.
-- **Next task:** the remaining iPhone checks (P1 below). Then pick the next feature from
+- **Next task:** install `ffmpeg` on the Pi and try real videos (first P1 below), then
+  the remaining iPhone checks. Then pick the next feature from
   the design doc with the owner, or the remaining P3 items.
 - **Blockers:** none.
 
@@ -44,17 +51,20 @@ or known weakness.
 
 ## Open
 
-- [ ] **P1** On the Pi: confirm `http://meal.plans/health` reports 0.20.1, and that
-      `TRANSCRIBE_API_KEY` is empty in `/etc/meal-planner/.env` (then
-      `sudo systemctl restart meal-planner`). A spoken-only video should then say
-      "No recipe in the caption… Paste the ingredients instead."
-- [ ] **P1** After the next release, on the Pi: `sudo apt-get install -y ffmpeg`,
-      restart, then try a few real videos: one with a spoken recipe (speech-to-text,
-      now set up with an OpenAI key) and a few whose recipe is only shown on screen
-      with music (the frames backup). Check the time it takes, that the app stays
-      under `MemoryMax` (`systemctl status meal-planner` shows memory), and the cost in
-      the Claude Console. Tune `MAX_FRAMES` / `MIN_INTERVAL_S` in
+- [ ] **P1** On the Pi: confirm `http://meal.plans/health` reports 0.21.0, then run
+      `sudo apt-get install -y ffmpeg && sudo systemctl restart meal-planner` once.
+      Try a few real videos: one with a spoken recipe (speech-to-text; the Add page
+      shows "Listening to the video…" then "Reading the transcript…") and a few whose
+      recipe is only shown on screen with music (the frames backup: "Watching the
+      video…", then the "Read from on-screen text" warning on the review screen).
+      Check the time it takes, that the app stays under `MemoryMax`
+      (`systemctl status meal-planner` shows memory), and the cost in the Claude
+      Console and OpenAI's usage page. Tune `MAX_FRAMES` / `MIN_INTERVAL_S` in
       `app/extraction/frames.py` if needed.
+- [ ] **P3** Two third-party sites say OpenAI's `whisper-1` (the default
+      `TRANSCRIBE_MODEL`) and `gpt-4o-mini-transcribe` shut down on 2027-02-26. Not
+      confirmed on OpenAI's own pages. Check OpenAI's deprecations page before then
+      and, if true, change the default in `app/config.py` and `.env.example`.
 - [ ] **P1** Check on an iPhone (iOS 18.2 or later): opening a recipe from Recipes or This
       week makes its photo glide into place, Back reverses it, and nothing animates with
       Settings → Accessibility → Motion → Reduce Motion on. This was the unticked item in #74.
