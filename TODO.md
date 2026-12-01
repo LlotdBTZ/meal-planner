@@ -2,14 +2,17 @@
 
 ## Start here next time
 
-- **Current state (2026-11-30):** v0.20.0 is tagged (on #113's commit `fcfbccf`) and
-  released; the Pi should auto-deploy it, but that isn't confirmed yet (P1 below), nor is
-  v0.19.0. Database still at migration 3. v0.20.0 (#112) lets the app run on port 80 for
-  a port-less address (`http://meal.plans/`): the systemd unit gains only
-  `CAP_NET_BIND_SERVICE`, `PORT` still defaults to 8080, and Pi-hole's admin page moves to
-  8081 (README "A simple address", `docs/DECISIONS.md`). v0.19.0 makes login optional (#108): with
-  `APP_PASSWORD` empty every page opens without a password, `/login` goes home, and
-  startup logs a "login is OFF" warning. It also refuses POSTs from other websites
+- **Current state (2026-11-30):** v0.20.0 is tagged (on #113's commit `fcfbccf`),
+  released, and running on the Pi at **`http://meal.plans/`** (port 80; `/health` reports
+  0.20.0; database at migration 3) with **login off** (`APP_PASSWORD` empty). v0.20.0
+  (#112) lets the app run on port 80: the systemd unit gains only `CAP_NET_BIND_SERVICE`,
+  `PORT` still defaults to 8080 (README "A simple address", `docs/DECISIONS.md`). On the
+  Pi, Pi-hole's admin page moved to `8081o,443os,…` and `meal.plans` is a Pi-hole Local DNS
+  record. The owner checked on the iPhone that the Home Screen app and Shortcut use the new
+  address, that saving, planning, remove/Undo and copying aren't blocked by the
+  cross-site check, and that the Shortcut still starts reading straight away. v0.19.0
+  makes login optional (#108): with `APP_PASSWORD` empty every page opens without a
+  password, `/login` goes home, and startup logs a "login is OFF" warning. It also refuses POSTs from other websites
   (#109, `app/csrf.py`): `Sec-Fetch-Site` must be `same-origin` or `none`, else `Origin`
   must match the host; requests with neither header pass. That replaces the `SameSite`
   cookie as CSRF protection (design 6.8). Earlier, v0.18.x bulleted the copied list
@@ -23,10 +26,8 @@
   `backups/meal-planner-before-<tag>-<time>.db` (newest 3). v0.17.3–v0.17.5 were deployed
   by hand; v0.18.0 was the first release the auto-deploy timer installed by itself, and
   it made its `meal-planner-before-v0.18.0-…` copy, so the timer's path works on the Pi.
-- **Next task:** confirm v0.20.0 is running, then switch to port 80 (first P1 below).
-  Then confirm nothing the app posts is blocked and turn login off (second P1). Then the other iPhone checks, the Shortcut one first.
-  Then pick the next feature from the design doc with the owner, or the remaining P3
-  items.
+- **Next task:** the remaining iPhone checks (P1 below). Then pick the next feature from
+  the design doc with the owner, or the remaining P3 items.
 - **Blockers:** none.
 
 Priority: **P1** do next · **P2** soon · **P3** when convenient. `debt` marks a shortcut
@@ -34,21 +35,6 @@ or known weakness.
 
 ## Open
 
-- [ ] **P1** Confirm the Pi runs v0.20.0 (`/health`). Then switch to port 80 (README "A
-      simple address"): `cd ~/meal-planner && git pull && sudo deploy/install.sh` once,
-      since auto-deploy never reinstalls systemd units; add `meal.plans` in Pi-hole's
-      Local DNS; move Pi-hole's admin page to 8081 (check the README's `pihole-FTL
-      --config webserver.port` command against the installed Pi-hole first); set
-      `PORT=80` in `/etc/meal-planner/.env` and restart; check
-      `http://meal.plans/health`. Then point the Home Screen app and the Shortcut at
-      `http://meal.plans/`.
-- [ ] **P1** Confirm the Pi runs v0.19.0 or later (`/health`; else `journalctl -u
-      meal-planner-autodeploy -n 20`). Then, still logged in, on the iPhone: save a
-      recipe, plan a meal, remove one and Undo, tick and copy the list. None may say
-      "This change came from another website" (Safari should send `Sec-Fetch-Site:
-      same-origin`). Only then set `APP_PASSWORD=` (empty) in `/etc/meal-planner/.env`,
-      restart, and check `journalctl -u meal-planner` shows "login is OFF". Don't empty it
-      before 0.19.0 is confirmed: a rollback to 0.18.2 with no password locks everyone out.
 - [ ] **P1** Check on an iPhone (iOS 18.2 or later): opening a recipe from Recipes or This
       week makes its photo glide into place, Back reverses it, and nothing animates with
       Settings → Accessibility → Motion → Reduce Motion on. This was the unticked item in #74.
@@ -63,9 +49,10 @@ or known weakness.
       If copying ever fails (more likely on plain `http://`), check that the box shows
       with **Select all** under it, and that Select all followed by Safari's Copy works
       (v0.18.2, #105; only tested in headless Edge so far).
-- [ ] **P1** On the iPhone, check that sharing a TikTok through the Shortcut still starts
-      reading straight away (Safari should send `Sec-Fetch-Site: none`). A link to
-      `/add?url=` from another site should only fill in the box.
+- [ ] **P3** Pi-hole's admin page on `http://<pi>:8081/admin` times out from the LAN
+      (a firewall on the Pi is the likely cause; `https://pi.hole/admin` works). Check
+      `sudo ufw status; sudo nft list ruleset` and allow 8081 from the LAN, or drop 8081
+      from `webserver.port`. Pi config only, nothing in the repo.
 - [ ] **P3** `debt` The week page loads each meal with its own `get_recipe()` call
       (one query per meal). That's fine for about 10 meals on a Pi. Batch the queries if
       the page gets slow.
