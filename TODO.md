@@ -2,10 +2,16 @@
 
 ## Start here next time
 
-- **Current state (2026-12-01):** v0.21.0 is tagged (on #122's commit `5d7e129`),
-  released, and running on the Pi (`/health` reports 0.21.0; deployed by hand with
-  `sudo deploy/update.sh --auto`, since the timer had checked just before the tag was
-  pushed; plain `update.sh` doesn't fetch). `ffmpeg` is installed on the Pi. The Pi now
+- **Current state (2026-12-01):** v0.21.1 is tagged (on #126's commit `6560faf`),
+  released, and running on the Pi (`/health` reports 0.21.1; deployed straight away
+  with `sudo deploy/update.sh --auto` over SSH; plain `update.sh` doesn't fetch, so it
+  misses a just-pushed tag). v0.21.1 (#125) fixes TikTok **photo posts** (slideshows),
+  which failed with "That link isn't supported": yt-dlp can't open `/@user/photo/<id>`
+  links, so the app resolves `tiktok.com/t/…` / `vm.tiktok.com` short links by reading
+  their redirect (`HEAD`, not followed) and reads the post as `/@user/video/<id>`,
+  which gives the caption. If the caption has no recipe, it says the recipe is
+  probably in the photos and skips speech-to-text and frames (the only audio is
+  music). Reading the photos is the P2 below. `ffmpeg` is installed on the Pi. The Pi now
   uses **Claude Sonnet 5.5** (`CLAUDE_MODEL=claude-sonnet-5-5` in
   `/etc/meal-planner/.env`, owner's choice 2026-12-01; verified with the app's own
   `get_settings()`). It costs half as much as Opus 5.5 ($2 / $10 per million tokens
@@ -18,8 +24,10 @@
   so an existing Pi needs it once; without it the backup is skipped. The owner first
   wanted no OpenAI, so frames came first; once an OpenAI key was set they chose speech
   first, as it costs ~$0.006/min against ~$0.10–0.15 for 20 frames on Opus 5.5 (about
-  half that on Sonnet 5.5). A spoken-recipe video worked on the Pi on 2026-12-01 (with
-  Opus 5.5; memory peak 42 MB of 300 MB, no warnings in the log).
+  half that on Sonnet 5.5). **Neither speech-to-text nor frames has run on the Pi
+  yet:** the "spoken recipe" video the owner tried (job 34, 2026-12-01 09:32) was read
+  from its caption, on v0.20.1 with Opus 5.5, and no video job has run since. Check
+  `extraction_jobs.stage` in the database to see which step a job ended on.
   The Pi's `TRANSCRIBE_API_KEY` now holds a fresh OpenAI key, which the owner checked
   with `curl` and got `200`. v0.20.1 (#117, #118) explains a refused port at startup and
   warns when `TRANSCRIBE_API_KEY` holds an Anthropic (`sk-ant-`) key. That mix-up was on
@@ -40,7 +48,7 @@
   must match the host; requests with neither header pass. That replaces the `SameSite`
   cookie as CSRF protection (design 6.8). Earlier, v0.18.x bulleted the copied list
   (#95), built its text only in `app.js` (#99, #100) and added **Select all** to the
-  copy fallback box (#105). `main` is green: 497 pytest (98% coverage), 105 JS tests,
+  copy fallback box (#105). `main` is green: 518 pytest (98% coverage), 105 JS tests,
   ruff, mypy (`disallow_untyped_defs`), shellcheck, CI, CodeQL, pip-audit, gitleaks,
   zizmor. Both whole-repo code reviews are fully fixed, across v0.17.1–v0.17.5 (#81,
   #83, #86, #89, #92). Every design-doc feature is built except reordering ingredient
@@ -49,8 +57,8 @@
   `backups/meal-planner-before-<tag>-<time>.db` (newest 3). v0.17.3–v0.17.5 were deployed
   by hand; v0.18.0 was the first release the auto-deploy timer installed by itself, and
   it made its `meal-planner-before-v0.18.0-…` copy, so the timer's path works on the Pi.
-- **Next task:** install `ffmpeg` on the Pi and try real videos (first P1 below), then
-  the remaining iPhone checks. Then pick the next feature from
+- **Next task:** try real videos on the Pi (first P1 below: speech-to-text and the
+  frames backup, on Sonnet 5.5), then the remaining iPhone checks. Then pick the next feature from
   the design doc with the owner, or the remaining P3 items.
 - **Blockers:** none.
 
@@ -60,18 +68,20 @@ or known weakness.
 ## Open
 
 - [ ] **P2** Read recipes from TikTok photo-post (slideshow) images. Captions of photo
-      posts work since the photo-post fix; when the recipe is only in the photos the app
+      posts work since v0.21.1 (#125); when the recipe is only in the photos the app
       asks for a paste. Claude can read the photos (as frames are sent now), but the
       app can't get them yet: yt-dlp only gives the post's music and two thumbnails,
       and TikTok's page has no post data for the Pi. Research a reliable source of
       the image URLs first (example: `tiktok.com/@rachelscookin/photo/7440250318731988267`).
-- [ ] **P1** Try the frames backup on the Pi: a few videos whose recipe is only shown
-      on screen with music ("Watching the video…", then the "Read from on-screen text"
-      warning on the review screen). This is the first time ffmpeg runs on the Pi.
-      Check the time it takes, that the app stays under `MemoryMax`
-      (`systemctl status meal-planner` shows the memory peak), and the cost in the
-      Claude Console. Tune `MAX_FRAMES` / `MIN_INTERVAL_S` in
-      `app/extraction/frames.py` if needed. (The spoken-recipe check is done.)
+- [ ] **P1** Try real videos on the Pi, each with **no recipe in the caption** (or the
+      caption pass ends it): one with a spoken recipe ("Listening to the video…", then
+      "Reading the transcript…") and a few whose recipe is only shown on screen with
+      music ("Watching the video…", then the "Read from on-screen text" warning). Then
+      check `extraction_jobs` for the step each ended on, the time it took, that the
+      app stays under `MemoryMax` (`systemctl status meal-planner` shows the peak), and
+      the cost in the Claude Console and OpenAI's usage page. Tune `MAX_FRAMES` /
+      `MIN_INTERVAL_S` in `app/extraction/frames.py` if needed. Also try the photo post
+      `tiktok.com/t/ZPNQxERXR/` (recipe in its caption; it should now work).
 - [ ] **P1** Check that Sonnet 5.5 reads recipes as well as Opus did: review the first
       few recipes it extracts (captions, transcripts and frames). If quality drops,
       set `CLAUDE_MODEL=claude-opus-5-5` back on the Pi and restart. The Claude
