@@ -106,6 +106,18 @@ or known weakness.
       partial, cheap one: `gc.collect()` plus glibc `malloc_trim(0)` after each job,
       which only returns some of the ~40 MB. Also note the real cost per photo post
       from the Claude Console (estimate ~$0.04–0.05 on Sonnet 5.5).
+- [ ] **P3** `debt` Photo downloads take the first of an image's addresses that answers
+      with any `image/*` type and save it as `.jpg` (`_download_photo` in
+      `app/extraction/fetch.py`). If TikTok ever lists a HEIC copy first, ffmpeg
+      (5.1 on the Pi) can't read it, and the JPEG addresses after it are never tried.
+      Not seen yet (the chicken pot pie post worked). Fix if it happens: accept only
+      JPEG, PNG or WebP and otherwise try the next address. From the 2026-12-01 code
+      review.
+- [ ] **P3** A TikTok slideshow short link is only treated as a photo post if it
+      redirects to `/@user/photo/<id>`. If one ever redirects to `/video/<id>`, it's
+      read as a normal video (speech-to-text, then a failed download). Every slideshow
+      tried so far redirected to `/photo/`. Fix if it happens: also look for
+      `imagePost` in the page data. From the 2026-12-01 code review.
 - [ ] **P3** `debt` Photo posts depend on TikTok's undocumented page data
       (`__UNIVERSAL_DATA_FOR_REHYDRATION__` → `webapp.video-detail` → `imagePost`).
       If TikTok changes it, photo posts fall back to "Couldn't get this photo post's

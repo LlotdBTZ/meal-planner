@@ -79,7 +79,51 @@ def test_higher_effort_gets_room_to_think(effort):
     [call] = messages.calls
     assert call["output_config"]["effort"] == effort
     assert call["max_tokens"] == 32000
-    assert call["timeout"] == 300.0
+    assert call["timeout"] == 180.0
+
+
+@pytest.mark.parametrize("effort, retries", [("low", 2), ("medium", 2), ("high", 0), ("max", 0)])
+def test_long_efforts_are_not_retried_after_a_timeout(effort, retries):
+    # Bug (code review): at max, a 300 s call retried twice could run ~15 minutes,
+    # past the Add page's wait, with later jobs stuck behind it. A video can make
+    # up to three Claude calls, so each long one gets a single 180 s try.
+    assert ClaudeExtractor("k", effort=effort).client.max_retries == retries
+
+
+def test_effort_levels_match_the_settings():
+    from app.config import EFFORTS
+    from app.extraction.llm import EFFORT_LIMITS
+
+    assert tuple(EFFORT_LIMITS) == EFFORTS
+
+
+def _timeout_error():
+    return anthropic.APITimeoutError(request=httpx2.Request("POST", "https://api.anthropic.com"))
+
+
+def test_a_timeout_says_claude_took_too_long_not_check_the_internet():
+    # Bug (code review): APITimeoutError is an APIConnectionError, so a slow think
+    # was reported as "Couldn't reach Claude. Check the Pi's internet."
+    client, _ = fake_client(error=_timeout_error())
+    with pytest.raises(ExtractionError, match="took too long") as info:
+        ClaudeExtractor("k", client=client).extract("caption")
+    assert "internet" not in str(info.value)
+    assert "CLAUDE_EFFORT" not in str(info.value)  # low is already the fastest
+
+
+def test_a_timeout_at_high_effort_suggests_a_lower_one():
+    client, _ = fake_client(error=_timeout_error())
+    with pytest.raises(ExtractionError, match="took too long.*CLAUDE_EFFORT"):
+        ClaudeExtractor("k", effort="max", client=client).extract("caption")
+
+
+def test_running_out_of_tokens_at_high_effort_blames_the_thinking():
+    # Bug (code review): at max, thinking can use up max_tokens before any recipe
+    # is written; "The recipe was too long" was wrong.
+    client, _ = fake_client("{}", "max_tokens")
+    with pytest.raises(ExtractionError, match="ran out of room.*CLAUDE_EFFORT") as info:
+        ClaudeExtractor("k", effort="max", client=client).extract("caption")
+    assert "too long" not in str(info.value)
 
 
 def test_unknown_effort_falls_back_to_low():

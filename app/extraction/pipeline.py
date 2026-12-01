@@ -138,6 +138,7 @@ class Pipeline:
             raise ExtractionError(NOTHING_TO_READ_VIDEO)
 
         # Speech first: it costs far less than ~20 images. Frames are the backup.
+        transcription_error: ExtractionError | None = None
         if not draft.found_recipe and self.transcriber is not None:
             try:
                 transcript = self._transcribe(url, on_stage)
@@ -145,15 +146,28 @@ class Pipeline:
                 if self.frames is None:
                     raise
                 log.warning("Transcription failed, trying on-screen text: %s", e)
+                transcription_error = e
             else:
                 on_stage("Reading the transcript…")
                 text = f"Caption:\n{caption}\n\nSpoken in the video:\n{transcript}"
                 draft = self.extractor.extract(text)
 
         if not draft.found_recipe and self.frames is not None:
-            draft = self._read_screen(url, caption, self.frames, on_stage)
+            try:
+                draft = self._read_screen(url, caption, self.frames, on_stage)
+            except ExtractionError as e:
+                # Name both failures: a broken TRANSCRIBE_API_KEY mustn't hide behind
+                # a frames error.
+                if transcription_error is None:
+                    raise
+                raise ExtractionError(f"{transcription_error} Then: {e}") from e
             if draft.found_recipe:
                 draft.warnings.append(ON_SCREEN_WARNING)
+            elif transcription_error is not None:
+                raise ExtractionError(
+                    f"{transcription_error} The on-screen text had no recipe either. "
+                    "Paste the ingredients instead."
+                )
 
         self._require_recipe(draft)
         draft.thumbnail_path = self._thumbnail(meta.thumbnail_url)
