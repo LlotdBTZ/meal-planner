@@ -26,10 +26,14 @@ class FakeFetcher:
             url="u", platform="tiktok", description=caption, thumbnail_url=thumbnail
         )
         self.error = error
+        self.photo_video_url = None  # what photo_post_as_video returns
         self.urls = []
         self.audio_dirs = []
         self.video_dirs = []
         self.thumbnail_requests = []
+
+    def photo_post_as_video(self, url):
+        return self.photo_video_url
 
     def get_metadata(self, url):
         self.urls.append(url)
@@ -367,3 +371,26 @@ def test_a_relative_page_image_is_resolved_against_the_page(tmp_path):
         "https://blog.example/recipes/soup"
     )
     assert fetcher.thumbnail_requests == ["https://blog.example/img/og.jpg"]
+
+
+PHOTO_SHORT = "https://www.tiktok.com/t/ZPNQxERXR/"
+PHOTO_AS_VIDEO = "https://www.tiktok.com/@chef/video/99"
+
+
+def test_photo_post_is_fetched_as_its_video_link(tmp_path):
+    fetcher = FakeFetcher()
+    fetcher.photo_video_url = PHOTO_AS_VIDEO
+    draft = make(tmp_path, FakeExtractor(FOUND), fetcher).run(PHOTO_SHORT)
+    assert fetcher.urls == [PHOTO_AS_VIDEO]
+    assert draft.source_url == PHOTO_SHORT  # the link the user shared is kept
+
+
+def test_photo_post_without_recipe_in_caption_says_so_and_skips_audio_and_frames(tmp_path):
+    # Its only audio is background music and it has no video: transcribing or
+    # framing it would cost money and can't find a recipe in the photos.
+    fetcher, tr, fr = FakeFetcher(caption="so good"), FakeTranscriber(), FakeFrames()
+    fetcher.photo_video_url = PHOTO_AS_VIDEO
+    ex = FakeExtractor(RecipeDraft(found_recipe=False))
+    with pytest.raises(ExtractionError, match="photo post.*photos"):
+        make(tmp_path, ex, fetcher, tr, frames=fr).run(PHOTO_SHORT)
+    assert tr.paths == [] and fr.calls == []

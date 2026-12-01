@@ -32,6 +32,35 @@ def detect_platform(url: str) -> str:
     return "web"
 
 
+_TIKTOK_PHOTO = re.compile(r"/(@[\w.-]+)/photo/(\d+)/?$")
+_TIKTOK_SHORT_HOSTS = {"vm.tiktok.com", "vt.tiktok.com"}
+
+
+def tiktok_photo_as_video(url: str) -> str | None:
+    """A TikTok photo post (slideshow) link as its /video/ link, else None.
+
+    yt-dlp has no extractor for /photo/ links, but the same post opens as
+    /video/<id>, which gives the caption.
+    """
+    parsed = urlparse(url)
+    host = (parsed.hostname or "").lower()
+    if host not in ("tiktok.com", "www.tiktok.com", "m.tiktok.com"):
+        return None
+    match = _TIKTOK_PHOTO.search(parsed.path)
+    if not match:
+        return None
+    return f"https://www.tiktok.com/{match.group(1)}/video/{match.group(2)}"
+
+
+def is_tiktok_short_link(url: str) -> bool:
+    """vm./vt.tiktok.com/… or tiktok.com/t/…: a redirect to the real post."""
+    parsed = urlparse(url)
+    host = (parsed.hostname or "").lower()
+    if host in _TIKTOK_SHORT_HOSTS:
+        return True
+    return host in ("tiktok.com", "www.tiktok.com") and parsed.path.startswith("/t/")
+
+
 def is_url(text: str) -> bool:
     parsed = urlparse(text.strip())
     return parsed.scheme in ("http", "https") and bool(parsed.hostname) and " " not in text.strip()

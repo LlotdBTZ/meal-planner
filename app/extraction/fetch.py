@@ -8,12 +8,19 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+from urllib.parse import urljoin
 
 import httpx2
 import yt_dlp
 from yt_dlp.utils import DownloadError
 
-from app.extraction.platforms import SOCIAL_PLATFORMS, detect_platform, is_url
+from app.extraction.platforms import (
+    SOCIAL_PLATFORMS,
+    detect_platform,
+    is_tiktok_short_link,
+    is_url,
+    tiktok_photo_as_video,
+)
 from app.extraction.schema import ExtractionError
 from app.extraction.web import read_capped
 
@@ -23,6 +30,9 @@ log = logging.getLogger(__name__)
 
 MAX_THUMBNAIL_BYTES = 5 * 1024 * 1024
 MAX_VIDEO_BYTES = 100 * 1024 * 1024  # recipe clips at 720p are far smaller
+MAX_SHORT_LINK_HOPS = 3
+# TikTok answers short links with the post's address only for browser-like clients.
+BROWSER_UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15"
 _IMAGE_EXTENSIONS = {"image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp"}
 
 
@@ -82,6 +92,29 @@ class PostFetcher:
         if self.cookies:
             opts["cookiefile"] = str(self.cookies)
         return opts
+
+    def photo_post_as_video(self, url: str) -> str | None:
+        """If `url` is (or a TikTok short link redirects to) a TikTok photo post,
+        the /video/ link yt-dlp can read; else None.
+
+        Short links are resolved by reading their redirects (HEAD, not followed);
+        any problem leaves the link to yt-dlp as before.
+        """
+        target = url
+        for _ in range(MAX_SHORT_LINK_HOPS):
+            if not is_tiktok_short_link(target):
+                break
+            try:
+                resp = self.http.head(
+                    target, follow_redirects=False, headers={"User-Agent": BROWSER_UA}
+                )
+            except httpx2.HTTPError:
+                return None
+            location = resp.headers.get("location")
+            if not resp.is_redirect or not location:
+                return None
+            target = urljoin(target, location)
+        return tiktok_photo_as_video(target)
 
     def get_metadata(self, url: str) -> PostMetadata:
         try:

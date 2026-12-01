@@ -5,6 +5,13 @@ All notable changes to this project are noted here. Versions follow
 
 ## [Unreleased]
 
+### Fixed
+
+- TikTok photo posts (slideshows) no longer fail with "That link isn't supported". The
+  app reads them through their video link, which yt-dlp can open, so a recipe in the
+  caption is found. If the caption has no recipe, the app says the recipe is probably
+  in the photos (which it can't read yet) instead of transcribing the background music.
+
 ## [0.21.0] - 2026-12-01
 
 ### Added

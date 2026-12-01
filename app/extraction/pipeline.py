@@ -36,6 +36,10 @@ NOTHING_TO_READ_VIDEO = (
     "No recipe in the caption, and reading the video isn't set up (ffmpeg on the Pi, "
     "or TRANSCRIBE_API_KEY). Paste the ingredients instead."
 )
+PHOTO_POST_NO_RECIPE = (
+    "This is a TikTok photo post, and its caption has no recipe. The recipe is "
+    "probably in the photos, which the app can't read yet. Paste the ingredients instead."
+)
 ON_SCREEN_WARNING = "Read from on-screen text in the video. Check the amounts."
 
 
@@ -98,13 +102,21 @@ class Pipeline:
 
     def _from_social(self, url: str, on_stage: StageCallback) -> RecipeDraft:
         on_stage("Fetching the post…")
-        meta = self.fetcher.get_metadata(url)
+        # A TikTok photo post is read through its /video/ link (yt-dlp can't open
+        # /photo/ links). The link the user shared is still what gets saved.
+        photo_as_video = self.fetcher.photo_post_as_video(url)
+        meta = self.fetcher.get_metadata(photo_as_video or url)
         caption = meta.caption
 
         draft = RecipeDraft(found_recipe=False)
         if caption:
             on_stage("Reading the caption…")
             draft = self.extractor.extract(caption)
+
+        if not draft.found_recipe and photo_as_video:
+            # Its only audio is background music and there's no video to take frames
+            # from, so speech-to-text and frames would cost money and find nothing.
+            raise ExtractionError(PHOTO_POST_NO_RECIPE)
 
         if not draft.found_recipe and self.frames is None and self.transcriber is None:
             raise ExtractionError(NOTHING_TO_READ_VIDEO)

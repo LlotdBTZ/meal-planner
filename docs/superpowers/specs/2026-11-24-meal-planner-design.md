@@ -267,7 +267,13 @@ but it was never built; it can follow later if it's missed.
 1. Detect platform from the URL (TikTok, Instagram, other).
 2. **Metadata:** yt-dlp `extract_info(download=False)` → caption/description,
    title, uploader, thumbnail URL. Save the thumbnail image locally so cards
-   don't break when the CDN link expires.
+   don't break when the CDN link expires. A TikTok photo post (slideshow,
+   `/@user/photo/<id>`, often behind a `tiktok.com/t/…` or `vm.tiktok.com`
+   short link) is read through its `/@user/video/<id>` link, because yt-dlp
+   can't open photo links; short links are resolved by reading their redirect.
+   If its caption has no recipe, say the recipe is probably in the photos and
+   skip steps 4 and 4a: its only audio is background music and it has no
+   video. Reading the photos themselves isn't built yet.
 3. **Caption pass:** send the caption to Claude with a structured-output
    request (schema in 6.4). Claude also reports whether the caption actually
    contained an ingredient list.
