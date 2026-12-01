@@ -5,6 +5,8 @@ All notable changes to this project are noted here. Versions follow
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-11-30
+
 ### Added
 
 - The app can run on port 80, so it opens at a plain address like `http://meal.plans/`
