@@ -548,3 +548,40 @@ def test_a_photo_falls_back_to_its_next_address(tmp_path):
     client = httpx2.Client(transport=httpx2.MockTransport(handler))
     [path] = PostFetcher(http=client).download_photo_post_images(PHOTO_AS_VIDEO, tmp_path)
     assert path.read_bytes() == b"jpeg"
+
+
+def test_photo_redirects_are_not_followed(tmp_path):
+    # Security review: an allowed image address that redirects must not lead the Pi
+    # anywhere else, so redirects count as a failed download.
+    hop, good = CDN.format("hop"), CDN.format("good")
+    page = photo_page([[hop, good]])
+    requests = []
+
+    def handler(request):
+        url = str(request.url)
+        requests.append(url)
+        if url == PHOTO_AS_VIDEO:
+            return httpx2.Response(200, text=page, headers={"content-type": "text/html"})
+        if url == hop:
+            return httpx2.Response(302, headers={"location": "http://169.254.169.254/x"})
+        return httpx2.Response(200, content=b"jpeg", headers={"content-type": "image/jpeg"})
+
+    # follow_redirects=True, like the app's real client
+    client = httpx2.Client(transport=httpx2.MockTransport(handler), follow_redirects=True)
+    [path] = PostFetcher(http=client).download_photo_post_images(PHOTO_AS_VIDEO, tmp_path)
+    assert path.read_bytes() == b"jpeg"  # the image's next address
+    assert "http://169.254.169.254/x" not in requests
+
+
+def test_photo_page_redirect_is_not_followed(tmp_path):
+    requests = []
+
+    def handler(request):
+        requests.append(str(request.url))
+        if str(request.url) == PHOTO_AS_VIDEO:
+            return httpx2.Response(302, headers={"location": "https://evil.example/page"})
+        return httpx2.Response(200, text=photo_page([[CDN.format(1)]]))
+
+    client = httpx2.Client(transport=httpx2.MockTransport(handler), follow_redirects=True)
+    assert PostFetcher(http=client).download_photo_post_images(PHOTO_AS_VIDEO, tmp_path) == []
+    assert requests == [PHOTO_AS_VIDEO]

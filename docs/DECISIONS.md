@@ -22,8 +22,9 @@ doc's revision notes and in PR descriptions.
   peak 68 MB. The page data isn't a public interface; yt-dlp relies on the same data
   for videos, and if it changes the app says it couldn't get the photos. The page is
   internet data, so photos are only downloaded over https from TikTok's own image
-  servers (`*.tiktokcdn.com`, `-us`, `-eu`), capped at 10 MB each, so a tampered
-  page can't point the Pi elsewhere. About 900 input tokens per shrunk photo, roughly
+  servers (`*.tiktokcdn.com`, `-us`, `-eu`), capped at 10 MB each, with redirects
+  turned off for the page and the photos (a redirect counts as a failure; raised by
+  a security review), so a tampered page can't point the Pi elsewhere. About 900 input tokens per shrunk photo, roughly
   $0.04–0.05 a post on Sonnet 5.5.
 
 ## 2026-12-01: Read on-screen text from video frames with Claude, using system ffmpeg

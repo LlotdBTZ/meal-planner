@@ -163,7 +163,10 @@ class PostFetcher:
     def _photo_post_image_urls(self, url: str) -> list[list[str]]:
         """Each slideshow image's candidate addresses, from the post page's data."""
         try:
-            with self.http.stream("GET", url, headers={"User-Agent": DESKTOP_UA}) as resp:
+            # No redirects: they'd lead outside the address we checked (any 3xx fails).
+            with self.http.stream(
+                "GET", url, headers={"User-Agent": DESKTOP_UA}, follow_redirects=False
+            ) as resp:
                 if resp.status_code != 200:
                     return []
                 body = read_capped(resp, MAX_PAGE_BYTES)
@@ -188,7 +191,8 @@ class PostFetcher:
             if not _is_tiktok_image(image_url):
                 continue
             try:
-                with self.http.stream("GET", image_url) as resp:
+                # No redirects: the allowlist check applies to this exact address only.
+                with self.http.stream("GET", image_url, follow_redirects=False) as resp:
                     content_type = resp.headers.get("content-type", "").split(";")[0].strip()
                     if resp.status_code != 200 or not content_type.startswith("image/"):
                         continue
