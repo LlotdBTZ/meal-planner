@@ -2,9 +2,17 @@
 
 ## Start here next time
 
-- **Current state (2026-11-30):** v0.20.0 is tagged (on #113's commit `fcfbccf`),
-  released, and running on the Pi at **`http://meal.plans/`** (port 80; `/health` reports
-  0.20.0; database at migration 3) with **login off** (`APP_PASSWORD` empty). v0.20.0
+- **Current state (2026-12-01):** v0.20.1 is tagged (on #119's commit `ad188db`) and
+  released; the Pi auto-deploys it (at tagging time `/health` still said 0.20.0, so
+  confirm it now says 0.20.1). It's a fixes-only release: #117 exits with a
+  plain-English message when the app may not bind its port, and #118 logs a startup
+  warning when `TRANSCRIBE_API_KEY` holds an Anthropic (`sk-ant-`) key. That mix-up was
+  on the Pi since setup and only surfaced on the first spoken-only recipe video, as
+  "The transcription API key is missing or invalid" (OpenAI rejected the Claude key).
+  The owner doesn't want OpenAI, so the Pi is to run **captions only** with
+  `TRANSCRIBE_API_KEY` empty; spoken-only videos then ask the user to paste the
+  ingredients. v0.20.0 runs on the Pi at **`http://meal.plans/`** (port 80; database
+  at migration 3) with **login off** (`APP_PASSWORD` empty). v0.20.0
   (#112) lets the app run on port 80: the systemd unit gains only `CAP_NET_BIND_SERVICE`,
   `PORT` still defaults to 8080 (README "A simple address", `docs/DECISIONS.md`). On the
   Pi, Pi-hole's admin page moved to `8081o,443os,…` (the nftables firewall allows 8081,
@@ -18,7 +26,7 @@
   must match the host; requests with neither header pass. That replaces the `SameSite`
   cookie as CSRF protection (design 6.8). Earlier, v0.18.x bulleted the copied list
   (#95), built its text only in `app.js` (#99, #100) and added **Select all** to the
-  copy fallback box (#105). `main` is green: 434 pytest (98% coverage), 105 JS tests,
+  copy fallback box (#105). `main` is green: 472 pytest (98% coverage), 105 JS tests,
   ruff, mypy (`disallow_untyped_defs`), shellcheck, CI, CodeQL, pip-audit, gitleaks,
   zizmor. Both whole-repo code reviews are fully fixed, across v0.17.1–v0.17.5 (#81,
   #83, #86, #89, #92). Every design-doc feature is built except reordering ingredient
@@ -36,6 +44,14 @@ or known weakness.
 
 ## Open
 
+- [ ] **P1** On the Pi: confirm `http://meal.plans/health` reports 0.20.1, and that
+      `TRANSCRIBE_API_KEY` is empty in `/etc/meal-planner/.env` (then
+      `sudo systemctl restart meal-planner`). A spoken-only video should then say
+      "No recipe in the caption… Paste the ingredients instead."
+- [ ] **P3** Spoken-recipe videos without OpenAI: if the owner wants them back, put
+      another speech-to-text provider (e.g. Groq or Deepgram) behind the `Transcriber`
+      protocol in `app/extraction/transcribe.py`. Not running on the Pi 3 itself
+      (1GB RAM). Claude can't do this step: the API takes text, images and PDFs, not audio.
 - [ ] **P1** Check on an iPhone (iOS 18.2 or later): opening a recipe from Recipes or This
       week makes its photo glide into place, Back reverses it, and nothing animates with
       Settings → Accessibility → Motion → Reduce Motion on. This was the unticked item in #74.
