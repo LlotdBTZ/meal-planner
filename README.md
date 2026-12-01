@@ -16,7 +16,8 @@ Build plan: [docs/superpowers/plans/2026-11-24-meal-planner-plan.md](docs/superp
 ## Set up on the Raspberry Pi
 
 Needs Raspberry Pi OS Bookworm or later (Python 3.11+). Works on a Pi 3 B+ (1 GB) alongside
-Pi-hole: the app uses port **8080** and is capped at 300 MB of RAM.
+Pi-hole: the app uses port **8080** (or 80, [below](#a-simple-address-no-port)) and is capped
+at 300 MB of RAM.
 
 ```bash
 git clone https://github.com/LlotdBTZ/meal-planner.git ~/meal-planner
@@ -29,11 +30,28 @@ sudo deploy/update.sh             # deploy the newest release (vX.Y.Z tag on mai
 Open `http://<pi-address>:8080`. If you set `APP_PASSWORD`, log in with it; if you left
 it empty, there's no login and anyone who can reach the Pi can use the app.
 
-- **Firewall:** if the Pi runs one (nftables, ufw), allow TCP 8080 from your LAN only,
-  the same as Pi-hole's admin page. Don't forward the port on your router.
+- **Firewall:** if the Pi runs one (nftables, ufw), allow the app's port (8080, or 80)
+  from your LAN only, the same as Pi-hole's admin page. Don't forward it on your router.
 - **Memory cap:** if `install.sh` warns that the memory controller is off, follow its
-  one-line fix and reboot; until then the 300 MB cap isn't enforced. Tip: in Pi-hole's
-**Local DNS → DNS Records**, point a name like `meals.lan` at the Pi so you don't need the IP.
+  one-line fix and reboot; until then the 300 MB cap isn't enforced.
+
+### A simple address (no port)
+
+To open the app at `http://meal.plans/` instead of `http://<pi-address>:8080`:
+
+1. **Name:** in Pi-hole's **Local DNS → DNS Records**, point `meal.plans` (or any name) at the
+   Pi's IP. Safari treats an unfamiliar name as a search, so type `http://meal.plans` the
+   first time, then use a bookmark or the Home Screen app.
+2. **Free port 80:** Pi-hole's admin page uses it. On Pi-hole v6, move it with
+   `sudo pihole-FTL --config webserver.port '8081o,[::]:8081o'` (the same `webserver.port`
+   setting is under **Settings → All settings** in expert mode). The admin page is then at
+   `http://<pi-address>:8081/admin`. Pi-hole v5 serves it with lighttpd instead; change the
+   port there.
+3. **Move the app:** set `PORT=80` in `/etc/meal-planner/.env`, then
+   `sudo systemctl restart meal-planner`. The service is allowed to use port 80 without
+   running as root. Installs from before this option need their systemd unit updated once first:
+   `cd ~/meal-planner && git pull && sudo deploy/install.sh`.
+4. Check `http://meal.plans/health`, then update the Home Screen app and the Shortcut.
 
 ### Settings (`/etc/meal-planner/.env`)
 
@@ -46,7 +64,7 @@ it empty, there's no login and anyone who can reach the Pi can use the app.
 | `TRANSCRIBE_API_KEY` | Speech-to-text, only for recipes that are spoken, not written | [platform.openai.com/api-keys](https://platform.openai.com/api-keys) |
 | `TRANSCRIBE_MODEL` | Speech-to-text model | Default `whisper-1` |
 | `YTDLP_COOKIES` | Optional cookies file for Instagram ([below](#instagram-cookies)) | — |
-| `PORT` | Port to listen on | Default `8080` |
+| `PORT` | Port to listen on | Default `8080`; `80` for an address without a port ([above](#a-simple-address-no-port)) |
 
 `DATA_DIR` is ignored on the Pi; the service always uses `/var/lib/meal-planner`.
 After editing settings: `sudo systemctl restart meal-planner`.
@@ -111,8 +129,8 @@ Websites can't appear in the share sheet, so a Shortcut passes the link to the a
 2. Tap the **ⓘ** (details) → turn on **Show in Share Sheet**. Set it to receive **URLs** and
    **Text**, and if there's no input: **Stop and Respond**.
 3. Add **URL Encode** → input: *Shortcut Input*.
-4. Add **Text** → `http://meals.lan:8080/add?url=` followed by the *URL Encoded Text* variable
-   (use your Pi's name or IP; with Tailscale, your `https://….ts.net` address instead).
+4. Add **Text** → `http://meal.plans/add?url=` followed by the *URL Encoded Text* variable
+   (use your Pi's address, e.g. `http://<pi-address>:8080`; with Tailscale, your `https://….ts.net` address instead).
 5. Add **Open URLs** → input: the *Text* from step 4.
 
 In TikTok or Instagram tap **Share → Add to Meal Planner** (it may be under **More**). Safari
@@ -154,7 +172,7 @@ By default the app is reachable only on your home network. With
 1. Install Tailscale on the Pi (`curl -fsSL https://tailscale.com/install.sh | sh`,
    then `sudo tailscale up`) and the Tailscale app on the iPhone, using the same account.
 2. In the Tailscale admin console → **DNS**, enable **MagicDNS** and **HTTPS Certificates**.
-3. On the Pi: `sudo tailscale serve --bg 8080`. The app is now at
+3. On the Pi: `sudo tailscale serve --bg 8080` (or `80` if you set `PORT=80`). The app is now at
    `https://<pi-name>.<tailnet>.ts.net` for devices on your tailnet only (not the public internet).
 4. Use that address for the Home Screen app and the Shortcut.
 

@@ -5,6 +5,18 @@ Significant design and architecture decisions, newest first. The design doc
 this log says *why* it was built that way. Earlier decisions are recorded in the design
 doc's revision notes and in PR descriptions.
 
+## 2026-11-30: Port 80 by moving Pi-hole's admin page, not a reverse proxy
+
+- **Decision:** The app may listen on port 80 (`PORT=80`) for an address without a port.
+  The systemd unit grants only `CAP_NET_BIND_SERVICE` (ambient and bounding set) and keeps
+  `NoNewPrivileges`; Pi-hole's admin page moves to another port. 8080 stays the default.
+- **Alternatives:** A reverse proxy (Caddy/nginx) on 80 routing by hostname to both apps
+  (one more service and ~10–30 MB RAM on a 1 GB Pi), running as root (no), or lowering
+  `net.ipv4.ip_unprivileged_port_start` (opens low ports to every user on the Pi).
+- **Rationale:** No new software, and the capability is scoped to this one service. The
+  cost is that Pi-hole's admin page needs a port in its URL, and it's visited far less
+  often. CSRF checks compare `Origin` to `Host`, so they work on any port.
+
 ## 2026-11-30: Refuse cross-site POSTs by `Sec-Fetch-Site`/`Origin`
 
 - **Decision:** `app/csrf.py` middleware returns 403 for any non-GET/HEAD/OPTIONS

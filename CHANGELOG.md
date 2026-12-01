@@ -5,6 +5,13 @@ All notable changes to this project are noted here. Versions follow
 
 ## [Unreleased]
 
+### Added
+
+- The app can run on port 80, so it opens at a plain address like `http://meal.plans/`
+  with no `:8080`. The README's "A simple address" section covers the Pi-hole name, moving
+  Pi-hole's admin page off port 80, and setting `PORT=80`. Existing installs re-run
+  `deploy/install.sh` once to pick up the updated service.
+
 ## [0.19.0] - 2026-11-30
 
 ### Changed

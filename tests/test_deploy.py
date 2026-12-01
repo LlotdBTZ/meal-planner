@@ -47,6 +47,14 @@ def test_app_service_is_memory_capped_and_restarts():
     assert service["ExecStart"].endswith("-m app.main")
 
 
+def test_app_service_may_bind_port_80_but_nothing_more():
+    # PORT=80 gives a port-less URL; the service still runs as mealplanner, not root.
+    service = _unit(DEPLOY / "meal-planner.service")["Service"]
+    assert service["AmbientCapabilities"] == "CAP_NET_BIND_SERVICE"
+    assert service["CapabilityBoundingSet"] == "CAP_NET_BIND_SERVICE"
+    assert service["NoNewPrivileges"] == "yes"
+
+
 def test_autodeploy_runs_the_deployed_script_against_the_checkout():
     service = _unit(DEPLOY / "meal-planner-autodeploy.service")
     # The tagged, root-owned copy runs, never the checkout's working tree.
