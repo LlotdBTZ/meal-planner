@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Final, Literal, get_args
 
 
 def load_dotenv(path: Path) -> None:
@@ -22,8 +23,9 @@ def load_dotenv(path: Path) -> None:
         os.environ.setdefault(key, value)
 
 
-EFFORTS = ("low", "medium", "high", "xhigh", "max")
-DEFAULT_EFFORT = "low"
+Effort = Literal["low", "medium", "high", "xhigh", "max"]
+EFFORTS: tuple[Effort, ...] = get_args(Effort)
+DEFAULT_EFFORT: Final = "low"
 
 
 @dataclass(frozen=True)

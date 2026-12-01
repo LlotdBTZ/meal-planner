@@ -274,6 +274,28 @@ def test_frames_are_tried_when_transcription_fails(tmp_path, caplog):
     assert any("too long to transcribe" in r.getMessage() for r in caplog.records)
 
 
+def test_failed_transcription_is_named_when_the_frames_find_nothing(tmp_path):
+    # Bug (code review): the transcription error was only logged, so a revoked
+    # OpenAI key showed up as "Couldn't find a recipe in this post".
+    no = RecipeDraft(found_recipe=False)
+    tr = FakeTranscriber(error=ExtractionError("The transcription API key is missing or invalid."))
+    with pytest.raises(ExtractionError) as info:
+        make(tmp_path, FakeExtractor(no, no), FakeFetcher(), tr, frames=FakeFrames()).run(TIKTOK)
+    message = str(info.value)
+    assert "transcription API key is missing or invalid" in message
+    assert "on-screen text" in message
+
+
+def test_failed_transcription_is_named_when_the_frames_fail_too(tmp_path):
+    tr = FakeTranscriber(error=ExtractionError("Transcription failed (500)."))
+    fr = FakeFrames(error=ExtractionError("Couldn't read the video."))
+    ex = FakeExtractor(RecipeDraft(found_recipe=False))
+    with pytest.raises(ExtractionError) as info:
+        make(tmp_path, ex, FakeFetcher(), tr, frames=fr).run(TIKTOK)
+    assert "Transcription failed (500)." in str(info.value)
+    assert "Couldn't read the video." in str(info.value)
+
+
 def test_no_recipe_in_caption_or_frames(tmp_path):
     no = RecipeDraft(found_recipe=False)
     with pytest.raises(ExtractionError, match="Couldn't find a recipe"):

@@ -250,7 +250,7 @@ test("trying again starts a fresh list", async () => {
 // Bug: the poller only stopped on done, failed or 401, so a lost job (404) or a
 // broken server (5xx with an HTML body) kept the page on "Starting…" forever.
 // The limits come from app.js itself: errors in a row it puts up with, and the most
-// checks (about ten minutes at one a second) before it gives up.
+// checks (about fifteen minutes at one a second) before it gives up.
 const MAX_POLL_ERRORS = appConst("MAX_POLL_ERRORS");
 const MAX_POLLS = appConst("MAX_POLLS");
 

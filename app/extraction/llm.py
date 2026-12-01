@@ -6,7 +6,7 @@ import base64
 import json
 from collections.abc import Sequence
 from pathlib import Path
-from typing import Any, Literal, Protocol
+from typing import Any, NamedTuple, Protocol
 
 import anthropic
 from anthropic.types.beta import (
@@ -16,23 +16,32 @@ from anthropic.types.beta import (
     BetaTextBlockParam,
 )
 
-from app.config import DEFAULT_EFFORT
+from app.config import DEFAULT_EFFORT, Effort
 from app.extraction.schema import EXTRACTION_SCHEMA, ExtractionError, RecipeDraft, parse_draft
 
 DEFAULT_MODEL = "claude-opus-5-5"
 FALLBACK_BETA = "server-side-fallback-2026-07-01"
 
-# (max_tokens, request timeout in seconds) per effort. Thinking counts toward
-# max_tokens, so higher effort needs more room and more time; the app's polling
-# waits ~10 minutes, so 300 s per attempt still fits.
-Effort = Literal["low", "medium", "high", "xhigh", "max"]
-EFFORT_LIMITS: dict[Effort, tuple[int, float]] = {
-    "low": (16000, 120.0),
-    "medium": (16000, 120.0),
-    "high": (32000, 300.0),
-    "xhigh": (32000, 300.0),
-    "max": (32000, 300.0),
+
+class Limits(NamedTuple):
+    max_tokens: int
+    timeout: float  # seconds per try
+    retries: int  # the SDK retries timeouts, 429s and 5xx this many times
+
+
+# Thinking counts toward max_tokens, so higher effort needs more room and more
+# time. A video can make up to three Claude calls (caption, transcript, frames),
+# and the Add page waits ~15 minutes (MAX_POLLS in app.js), so a long think gets
+# one 180 s try instead of three: at most ~9 minutes of Claude per job.
+_LONG = Limits(max_tokens=32000, timeout=180.0, retries=0)
+EFFORT_LIMITS: dict[Effort, Limits] = {
+    "low": Limits(max_tokens=16000, timeout=120.0, retries=2),
+    "medium": Limits(max_tokens=16000, timeout=120.0, retries=2),
+    "high": _LONG,
+    "xhigh": _LONG,
+    "max": _LONG,
 }
+LOWER_EFFORT_HINT = " Try again, or set a lower CLAUDE_EFFORT in .env."
 
 SYSTEM_PROMPT = """\
 You read recipe sources (social media captions, video transcripts, video \
@@ -112,19 +121,27 @@ class ClaudeExtractor:
         effort: str = DEFAULT_EFFORT,
     ) -> None:
         self.model = model or DEFAULT_MODEL
-        # An unknown value falls back to low (startup already logged a warning).
-        self.effort: Effort = next((e for e in EFFORT_LIMITS if e == effort), "low")
-        self.client = client or anthropic.Anthropic(api_key=api_key or None, timeout=120.0)
+        # An unknown value falls back to the default (startup already logged a warning).
+        self.effort: Effort = next((e for e in EFFORT_LIMITS if e == effort), DEFAULT_EFFORT)
+        self.limits = EFFORT_LIMITS[self.effort]
+        self.client = client or anthropic.Anthropic(
+            api_key=api_key or None,
+            timeout=self.limits.timeout,
+            max_retries=self.limits.retries,
+        )
+
+    def _hint(self) -> str:
+        """At high effort and above, suggest stepping down as well as retrying."""
+        return LOWER_EFFORT_HINT if self.limits is _LONG else " Try again."
 
     def extract(self, source_text: str, images: Sequence[Path] = ()) -> RecipeDraft:
         if not source_text.strip() and not images:
             return RecipeDraft(found_recipe=False)
-        max_tokens, timeout = EFFORT_LIMITS[self.effort]
         try:
             response = self.client.beta.messages.create(
                 model=self.model,
-                max_tokens=max_tokens,
-                timeout=timeout,
+                max_tokens=self.limits.max_tokens,
+                timeout=self.limits.timeout,
                 betas=[FALLBACK_BETA],
                 fallbacks="default",
                 system=SYSTEM_PROMPT,
@@ -145,6 +162,10 @@ class ClaudeExtractor:
             ) from e
         except anthropic.RateLimitError as e:
             raise ExtractionError("Claude is busy right now. Try again in a minute.") from e
+        except anthropic.APITimeoutError as e:
+            # Before APIConnectionError, which it subclasses: a slow think isn't a
+            # network problem.
+            raise ExtractionError(f"Claude took too long to answer.{self._hint()}") from e
         except anthropic.APIConnectionError as e:
             raise ExtractionError("Couldn't reach Claude. Check the Pi's internet.") from e
         except anthropic.APIStatusError as e:
@@ -153,6 +174,9 @@ class ClaudeExtractor:
         if response.stop_reason == "refusal":
             raise ExtractionError("Claude declined to read this post. Paste the text instead.")
         if response.stop_reason == "max_tokens":
+            if self.limits is _LONG:
+                # Thinking counts toward max_tokens; at high effort it can use it all.
+                raise ExtractionError(f"Claude ran out of room while thinking.{self._hint()}")
             raise ExtractionError("The recipe was too long to read in one go.")
         text = next((getattr(b, "text", None) for b in response.content if b.type == "text"), None)
         if text is None:

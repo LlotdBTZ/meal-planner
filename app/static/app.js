@@ -14,7 +14,7 @@ const SAVE_TIMEOUT_MS = 8000;
 // checks in all, it gives up and says so.
 const POLL_INTERVAL_MS = 1000;
 const MAX_POLL_ERRORS = 30;
-const MAX_POLLS = 600; // about ten minutes; a long video takes two or three
+const MAX_POLLS = 900; // about fifteen minutes; a long video at max effort can take ten
 
 // The server answers these fetch() posts with 204 once saved. Anything else is a
 // failure, including no answer in time, and a 200 that came from being redirected to

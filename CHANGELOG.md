@@ -5,6 +5,18 @@ All notable changes to this project are noted here. Versions follow
 
 ## [Unreleased]
 
+### Fixed
+
+- At high effort and above (`CLAUDE_EFFORT`), a slow job no longer outlasts the Add
+  page's wait: each Claude request gets one 3-minute try instead of up to three
+  5-minute ones, and the Add page now waits about 15 minutes instead of 10.
+- A Claude request that times out now says Claude took too long, not "Check the Pi's
+  internet". At high effort it also suggests a lower `CLAUDE_EFFORT`, as does running
+  out of room while thinking (which used to say the recipe was too long).
+- When speech-to-text fails and the on-screen text then finds nothing (or fails), the
+  error now names the transcription problem too, so a broken `TRANSCRIBE_API_KEY`
+  isn't hidden behind "Couldn't find a recipe".
+
 ## [0.23.0] - 2026-12-01
 
 ### Added
