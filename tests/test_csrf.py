@@ -41,11 +41,20 @@ def test_is_cross_site(method, headers, blocked):
     assert is_cross_site(method, headers, HOST) is blocked
 
 
-def make_client(tmp_path):
+def make_client(tmp_path, **env):
     settings = get_settings(
-        {"DATA_DIR": str(tmp_path), "APP_PASSWORD": "pw", "SESSION_SECRET": "s"}
+        {"DATA_DIR": str(tmp_path), "APP_PASSWORD": "pw", "SESSION_SECRET": "s", **env}
     )
     return TestClient(create_app(settings), follow_redirects=False)
+
+
+def test_cross_site_post_is_refused_with_login_off(tmp_path):
+    # With no password there's no SameSite session cookie, so this check is all that's left.
+    client = make_client(tmp_path, APP_PASSWORD="")
+    resp = client.post("/week/clear", headers={"sec-fetch-site": "cross-site"})
+    assert resp.status_code == 403
+    resp = client.post("/week/clear?next=/week", headers={"sec-fetch-site": "same-origin"})
+    assert resp.status_code == 303
 
 
 def test_cross_site_form_post_is_refused(tmp_path):
