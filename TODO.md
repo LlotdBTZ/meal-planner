@@ -60,8 +60,8 @@ or known weakness.
       the page gets slow.
 - [ ] **P3** `debt` No security headers (`Content-Security-Policy`,
       `X-Content-Type-Options`, `Referrer-Policy`, `frame-ancestors`). This predates
-      tonight's work. Risk is low because the app is LAN-only (login is optional since v0.19.0). A CSP
-      would need `style-src 'unsafe-inline'` because of the inline
+      tonight's work. Risk is low because the app is LAN-only (login is optional since
+      v0.19.0). A CSP would need `style-src 'unsafe-inline'` because of the inline
       `view-transition-name` styles from #74, or those names would have to move into
       CSS. The owner decided on 2026-11-29 to keep this low priority while the app is
       LAN-only.
