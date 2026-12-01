@@ -22,7 +22,7 @@ meal-planner/
     auth.py               # password login, signed session cookie, require_login dependency
     recipes.py            # recipe + ingredient CRUD, week selection, list checks
     grocery.py            # unit normalization, combining, friendly amounts
-    listtext.py           # plain-text output for Notes
+    listtext.py           # plain-text output for Notes (removed 2026-11-30: app.js builds it)
     jobs.py               # single-worker background extraction queue + job table
     extraction/
       schema.py           # RecipeDraft dataclasses, validation of Claude JSON
