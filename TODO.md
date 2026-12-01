@@ -59,6 +59,12 @@ or known weakness.
 
 ## Open
 
+- [ ] **P2** Read recipes from TikTok photo-post (slideshow) images. Captions of photo
+      posts work since the photo-post fix; when the recipe is only in the photos the app
+      asks for a paste. Claude can read the photos (as frames are sent now), but the
+      app can't get them yet: yt-dlp only gives the post's music and two thumbnails,
+      and TikTok's page has no post data for the Pi. Research a reliable source of
+      the image URLs first (example: `tiktok.com/@rachelscookin/photo/7440250318731988267`).
 - [ ] **P1** Try the frames backup on the Pi: a few videos whose recipe is only shown
       on screen with music ("Watching the video…", then the "Read from on-screen text"
       warning on the review screen). This is the first time ffmpeg runs on the Pi.

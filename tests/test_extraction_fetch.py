@@ -8,7 +8,12 @@ from yt_dlp.utils import DownloadError
 
 from app.extraction import fetch
 from app.extraction.fetch import PostFetcher, PostMetadata, detect_platform, is_url
-from app.extraction.platforms import platform_hosts, shared_link
+from app.extraction.platforms import (
+    is_tiktok_short_link,
+    platform_hosts,
+    shared_link,
+    tiktok_photo_as_video,
+)
 from app.extraction.schema import ExtractionError
 
 
@@ -312,3 +317,105 @@ def test_save_thumbnail_treats_any_failure_as_no_photo(tmp_path):
 
     assert PostFetcher(http=http(handler)).save_thumbnail("https://cdn/x", tmp_path) is None
     assert PostFetcher(http=http(handler)).save_thumbnail("https://[::1", tmp_path) is None
+
+
+# TikTok photo posts (slideshows): yt-dlp has no extractor for /photo/ links, but the
+# same post opens as /video/<id>, which gives the caption.
+
+
+@pytest.mark.parametrize(
+    "url, expected",
+    [
+        (
+            "https://www.tiktok.com/@chef/photo/7355951654069423392?_r=1&_t=x",
+            "https://www.tiktok.com/@chef/video/7355951654069423392",
+        ),
+        ("https://m.tiktok.com/@a.b_c/photo/12", "https://www.tiktok.com/@a.b_c/video/12"),
+        ("https://www.tiktok.com/@chef/video/1", None),
+        ("https://www.tiktok.com/@chef/photo/abc", None),
+        ("https://www.instagram.com/@chef/photo/1", None),
+        ("https://evil.example/www.tiktok.com/@chef/photo/1", None),
+    ],
+)
+def test_tiktok_photo_as_video(url, expected):
+    assert tiktok_photo_as_video(url) == expected
+
+
+@pytest.mark.parametrize(
+    "url, expected",
+    [
+        ("https://vm.tiktok.com/ZMabc/", True),
+        ("https://vt.tiktok.com/ZSabc/", True),
+        ("https://www.tiktok.com/t/ZPNQxERXR/", True),
+        ("https://www.tiktok.com/@chef/video/1", False),
+        ("https://www.tiktok.com/@chef/photo/1", False),
+        ("https://example.com/t/abc", False),
+    ],
+)
+def test_is_tiktok_short_link(url, expected):
+    assert is_tiktok_short_link(url) == expected
+
+
+PHOTO = "https://www.tiktok.com/@chef/photo/99?_r=1"
+PHOTO_AS_VIDEO = "https://www.tiktok.com/@chef/video/99"
+
+
+def redirecting(locations):
+    """A client whose short links redirect along `locations` (url -> next url)."""
+    seen = []
+
+    def handler(request):
+        seen.append((request.method, str(request.url)))
+        target = locations.get(str(request.url))
+        if target is None:
+            return httpx2.Response(200)
+        return httpx2.Response(301, headers={"location": target})
+
+    return httpx2.Client(transport=httpx2.MockTransport(handler)), seen
+
+
+def test_photo_post_link_needs_no_request():
+    client, seen = redirecting({})
+    assert PostFetcher(http=client).photo_post_as_video(PHOTO) == PHOTO_AS_VIDEO
+    assert seen == []
+
+
+def test_short_link_to_a_photo_post_is_resolved_without_following_it():
+    short = "https://www.tiktok.com/t/ZPNQxERXR/"
+    client, seen = redirecting({short: PHOTO})
+    assert PostFetcher(http=client).photo_post_as_video(short) == PHOTO_AS_VIDEO
+    assert seen == [("HEAD", short)]  # read the redirect; never load the post itself
+
+
+def test_short_link_with_two_redirects():
+    short, mid = "https://vm.tiktok.com/ZMabc/", "https://www.tiktok.com/t/ZPabc/"
+    client, _ = redirecting({short: mid, mid: PHOTO})
+    assert PostFetcher(http=client).photo_post_as_video(short) == PHOTO_AS_VIDEO
+
+
+def test_short_link_to_a_video_is_left_alone():
+    short = "https://vm.tiktok.com/ZMabc/"
+    client, _ = redirecting({short: "https://www.tiktok.com/@chef/video/5"})
+    assert PostFetcher(http=client).photo_post_as_video(short) is None
+
+
+def test_short_link_that_cannot_be_resolved_is_left_to_yt_dlp():
+    def broken(request):
+        raise httpx2.ConnectError("no network")
+
+    client = httpx2.Client(transport=httpx2.MockTransport(broken))
+    assert PostFetcher(http=client).photo_post_as_video("https://vm.tiktok.com/x/") is None
+
+
+def test_other_links_are_not_requested():
+    client, seen = redirecting({})
+    f = PostFetcher(http=client)
+    assert f.photo_post_as_video("https://www.instagram.com/reel/x/") is None
+    assert f.photo_post_as_video("https://www.tiktok.com/@chef/video/1") is None
+    assert seen == []
+
+
+def test_short_link_without_a_redirect_is_left_to_yt_dlp():
+    client, seen = redirecting({})  # answers 200 with no location
+    assert PostFetcher(http=client).photo_post_as_video("https://vm.tiktok.com/x/") is None
+    assert seen == [("HEAD", "https://vm.tiktok.com/x/")]
