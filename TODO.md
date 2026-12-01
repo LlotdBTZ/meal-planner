@@ -77,14 +77,20 @@ or known weakness.
 
 ## Open
 
-- [ ] **P3** Watch the app's memory after photo posts. After the first one (job 39) it
-      peaked at 165 MB and stayed at 125 MB (132 MB after 7 more video jobs, peak
-      unchanged), against ~36 MB before, likely Python
-      keeping memory it used for the photos (base64 copies). That's under the 300 MB
-      `MemoryMax`, but if `systemctl status meal-planner` shows it climbing with each
-      photo post, encode and send the photos one at a time or cap them lower. Also note
-      the real cost per photo post from the Claude Console (estimate ~$0.04–0.05 on
-      Sonnet 5.5).
+- [ ] **P3** Watch the app's memory. It idles at ~36 MB after startup, then stays at
+      ~125–135 MB after recipes run (peak 165 MB during a 20-photo post), under the
+      300 MB `MemoryMax`. Measured on the Pi (2026-12-01, fresh Python, RSS): bare 10 MB,
+      84 MB with FastAPI + Anthropic SDK + httpx2, 96 MB with yt-dlp too. So ~85 MB is
+      libraries loaded by the first job (the pipeline imports them lazily) that stay
+      loaded, and ~40 MB is freed working memory Python hasn't returned to the OS. Not a
+      leak: 8 jobs moved it only 125 → 133 MB. The Pi had 513 MB of 904 MB available
+      (Pi-hole ~96 MB). The owner chose to leave it. If it climbs over days or Pi-hole
+      suffers: **(a)** run each job in a short-lived child process, so all of it returns
+      when the job ends (idles at ~36 MB; costs ~1–3 s per job to re-import; needs stage
+      updates from the child, e.g. via the jobs table). That is the real fix. **(b)** A
+      partial, cheap one: `gc.collect()` plus glibc `malloc_trim(0)` after each job,
+      which only returns some of the ~40 MB. Also note the real cost per photo post
+      from the Claude Console (estimate ~$0.04–0.05 on Sonnet 5.5).
 - [ ] **P3** `debt` Photo posts depend on TikTok's undocumented page data
       (`__UNIVERSAL_DATA_FOR_REHYDRATION__` → `webapp.video-detail` → `imagePost`).
       If TikTok changes it, photo posts fall back to "Couldn't get this photo post's
