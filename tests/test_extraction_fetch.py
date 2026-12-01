@@ -1,3 +1,4 @@
+import json
 import subprocess
 import sys
 from pathlib import Path
@@ -419,3 +420,131 @@ def test_short_link_without_a_redirect_is_left_to_yt_dlp():
     client, seen = redirecting({})  # answers 200 with no location
     assert PostFetcher(http=client).photo_post_as_video("https://vm.tiktok.com/x/") is None
     assert seen == [("HEAD", "https://vm.tiktok.com/x/")]
+
+
+# Photo-post images: TikTok's /video/ page embeds the slideshow's image list.
+
+
+def photo_page(urls_per_image, desc="my fav pot pie"):
+    images = [
+        {"imageURL": {"urlList": urls}, "imageWidth": 2160, "imageHeight": 2880}
+        for urls in urls_per_image
+    ]
+    data = {
+        "__DEFAULT_SCOPE__": {
+            "webapp.video-detail": {
+                "itemInfo": {"itemStruct": {"desc": desc, "imagePost": {"images": images}}}
+            }
+        }
+    }
+    script = json.dumps(data)
+    return (
+        "<html><head></head><body>"
+        f'<script id="__UNIVERSAL_DATA_FOR_REHYDRATION__" type="application/json">{script}'
+        "</script></body></html>"
+    )
+
+
+CDN = "https://p16-common-sign.tiktokcdn-us.com/obj/photo-{}.jpeg?sig=x"
+
+
+def photo_site(page, images=None, page_status=200):
+    """Serves the post page at PHOTO_AS_VIDEO and JPEGs at the given image URLs."""
+    images = images if images is not None else {}
+    requests = []
+
+    def handler(request):
+        url = str(request.url)
+        requests.append(url)
+        if url == PHOTO_AS_VIDEO:
+            return httpx2.Response(page_status, text=page, headers={"content-type": "text/html"})
+        if url in images:
+            return httpx2.Response(200, content=images[url], headers={"content-type": "image/jpeg"})
+        return httpx2.Response(404)
+
+    return httpx2.Client(transport=httpx2.MockTransport(handler)), requests
+
+
+def test_download_photo_post_images_in_order(tmp_path):
+    urls = [CDN.format(i) for i in range(3)]
+    client, requests = photo_site(
+        photo_page([[u] for u in urls]), {u: f"jpeg{i}".encode() for i, u in enumerate(urls)}
+    )
+    paths = PostFetcher(http=client).download_photo_post_images(PHOTO_AS_VIDEO, tmp_path)
+    assert [p.read_bytes() for p in paths] == [b"jpeg0", b"jpeg1", b"jpeg2"]
+    assert [p.name for p in paths] == ["photo-001.jpg", "photo-002.jpg", "photo-003.jpg"]
+    assert requests[0] == PHOTO_AS_VIDEO
+
+
+def test_photo_images_only_come_from_tiktok_image_servers(tmp_path):
+    # The page is data from the internet: never let it point the Pi somewhere else.
+    good = CDN.format(1)
+    bad = [
+        "https://evil.example/x.jpg",
+        "http://p16-common-sign.tiktokcdn-us.com/plain-http.jpg",
+        "https://tiktokcdn-us.com.evil.example/x.jpg",
+    ]
+    client, requests = photo_site(photo_page([[bad[0], good], [bad[1]], [bad[2]]]), {good: b"ok"})
+    paths = PostFetcher(http=client).download_photo_post_images(PHOTO_AS_VIDEO, tmp_path)
+    assert [p.read_bytes() for p in paths] == [b"ok"]  # the image's second URL was used
+    assert not any(u in requests for u in bad)
+
+
+def test_photo_count_is_capped(tmp_path, monkeypatch):
+    monkeypatch.setattr(fetch, "MAX_PHOTOS", 2)
+    urls = [CDN.format(i) for i in range(5)]
+    client, requests = photo_site(photo_page([[u] for u in urls]), {u: b"j" for u in urls})
+    paths = PostFetcher(http=client).download_photo_post_images(PHOTO_AS_VIDEO, tmp_path)
+    assert len(paths) == 2 and len(requests) == 3  # the page + 2 photos
+
+
+def test_oversized_or_missing_photos_are_skipped(tmp_path, monkeypatch):
+    monkeypatch.setattr(fetch, "MAX_PHOTO_BYTES", 5)
+    urls = [CDN.format(i) for i in range(3)]
+    client, _ = photo_site(
+        photo_page([[u] for u in urls]), {urls[0]: b"tiny", urls[1]: b"far too big"}
+    )
+    paths = PostFetcher(http=client).download_photo_post_images(PHOTO_AS_VIDEO, tmp_path)
+    assert [p.read_bytes() for p in paths] == [b"tiny"]
+
+
+@pytest.mark.parametrize(
+    "page, status",
+    [
+        ("<html>no data here</html>", 200),
+        ('<script id="__UNIVERSAL_DATA_FOR_REHYDRATION__">{not json</script>', 200),
+        ('<script id="__UNIVERSAL_DATA_FOR_REHYDRATION__">{"__DEFAULT_SCOPE__": {}}</script>', 200),
+        (photo_page([]), 200),
+        (photo_page([[CDN.format(1)]]), 403),
+    ],
+)
+def test_photo_page_problems_give_no_photos(tmp_path, page, status):
+    client, _ = photo_site(page, {CDN.format(1): b"j"}, page_status=status)
+    assert PostFetcher(http=client).download_photo_post_images(PHOTO_AS_VIDEO, tmp_path) == []
+
+
+def test_photo_page_network_error_gives_no_photos(tmp_path):
+    def broken(request):
+        raise httpx2.ConnectError("no network")
+
+    client = httpx2.Client(transport=httpx2.MockTransport(broken))
+    assert PostFetcher(http=client).download_photo_post_images(PHOTO_AS_VIDEO, tmp_path) == []
+
+
+def test_a_photo_falls_back_to_its_next_address(tmp_path):
+    flaky, html, good = CDN.format("flaky"), CDN.format("html"), CDN.format("good")
+    page = photo_page([[None, flaky, html, good]])  # None: not even a string
+
+    def handler(request):
+        url = str(request.url)
+        if url == PHOTO_AS_VIDEO:
+            return httpx2.Response(200, text=page, headers={"content-type": "text/html"})
+        if url == flaky:
+            raise httpx2.ReadTimeout("slow CDN")
+        if url == html:
+            return httpx2.Response(200, text="<html>", headers={"content-type": "text/html"})
+        return httpx2.Response(200, content=b"jpeg", headers={"content-type": "image/jpeg"})
+
+    client = httpx2.Client(transport=httpx2.MockTransport(handler))
+    [path] = PostFetcher(http=client).download_photo_post_images(PHOTO_AS_VIDEO, tmp_path)
+    assert path.read_bytes() == b"jpeg"

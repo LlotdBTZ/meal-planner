@@ -1,4 +1,5 @@
-"""Still frames from a video, so Claude can read recipe text shown on screen.
+"""Still frames from a video (and shrunk photo-post photos), so Claude can read
+recipe text shown on screen.
 
 Uses the system ffmpeg (apt package), kept behind a small protocol like
 transcription so tests never need it.
@@ -6,6 +7,7 @@ transcription so tests never need it.
 
 from __future__ import annotations
 
+import logging
 import shutil
 import subprocess
 from collections.abc import Callable
@@ -13,6 +15,8 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from app.extraction.schema import ExtractionError
+
+log = logging.getLogger(__name__)
 
 MAX_FRAMES = 20  # ~1,200 input tokens each at 720 px wide
 MIN_INTERVAL_S = 2.0  # on-screen text usually stays up at least this long
@@ -22,8 +26,13 @@ FFMPEG_TIMEOUT_S = 180  # a Pi 3 decodes slowly; don't hang the only worker fore
 READ_ERROR = "Couldn't read the video. Paste the ingredients instead."
 
 
+PHOTOS_ERROR = "Couldn't read the photos. Paste the ingredients instead."
+
+
 class FrameExtractor(Protocol):
     def extract_frames(self, video: Path, out_dir: Path, duration: float | None) -> list[Path]: ...
+
+    def shrink_images(self, paths: list[Path], out_dir: Path) -> list[Path]: ...
 
 
 def frame_interval(duration: float | None, max_frames: int = MAX_FRAMES) -> float:
@@ -80,3 +89,41 @@ class FfmpegFrames:
         if not paths:
             raise ExtractionError(READ_ERROR)
         return paths
+
+    def shrink_images(self, paths: list[Path], out_dir: Path) -> list[Path]:
+        """Copies of photos at most FRAME_WIDTH wide, as JPEG, in the same order.
+
+        A photo ffmpeg can't read is skipped; none at all is an error.
+        """
+        out_dir.mkdir(parents=True, exist_ok=True)
+        small: list[Path] = []
+        for path in paths:
+            target = out_dir / f"{path.stem}.jpg"
+            cmd = [
+                self.ffmpeg,
+                "-nostdin",
+                "-hide_banner",
+                "-loglevel",
+                "error",
+                "-y",
+                "-i",
+                str(path),
+                "-vf",
+                f"scale='min({FRAME_WIDTH},iw)':-2",
+                "-frames:v",
+                "1",
+                "-q:v",
+                "5",
+                str(target),
+            ]
+            try:
+                # Safe for the same reasons as extract_frames: no shell, our own paths.
+                self.run(cmd, check=True, timeout=FFMPEG_TIMEOUT_S, capture_output=True)
+            except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError):
+                log.warning("Couldn't shrink the photo %s", path.name, exc_info=True)
+                continue
+            if target.is_file():
+                small.append(target)
+        if not small:
+            raise ExtractionError(PHOTOS_ERROR)
+        return small

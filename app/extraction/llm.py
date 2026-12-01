@@ -51,11 +51,11 @@ amounts are missing, add a warning such as "Amounts weren't given for salt, \
 pepper".
 - Transcripts come from speech recognition and may mishear words; use context \
 to correct obvious mistakes and add a warning when unsure.
-- Images, when given, are still frames from the video, in order. Read the \
-recipe from on-screen text in them (ingredient lists, amounts, captions burned \
-into the video). The same text may appear in several frames; list each \
-ingredient once. Text may be cut off between frames; add a warning when an \
-amount is unclear.
+- Images, when given, are still frames from the video, or a photo post's \
+photos, in order (the text says which). Read the recipe from on-screen text in \
+them (ingredient lists, amounts, captions burned into the video or photo). The \
+same text may appear in several images; list each ingredient once. Text may be \
+cut off between images; add a warning when an amount is unclear.
 - steps: short cooking steps if the source gives them, else an empty list.
 - warnings: short, plain-English notes for the person reviewing the recipe.\
 """

@@ -37,10 +37,17 @@ NOTHING_TO_READ_VIDEO = (
     "or TRANSCRIBE_API_KEY). Paste the ingredients instead."
 )
 PHOTO_POST_NO_RECIPE = (
-    "This is a TikTok photo post, and its caption has no recipe. The recipe is "
-    "probably in the photos, which the app can't read yet. Paste the ingredients instead."
+    "This is a TikTok photo post, and its caption has no recipe. Reading its photos "
+    "needs ffmpeg on the Pi. Paste the ingredients instead."
+)
+PHOTOS_UNAVAILABLE = (
+    "Couldn't get this photo post's photos from TikTok. Paste the ingredients instead."
+)
+PHOTO_POST_NOTHING = (
+    "Couldn't find a recipe in this photo post's caption or photos. Paste the ingredients instead."
 )
 ON_SCREEN_WARNING = "Read from on-screen text in the video. Check the amounts."
+PHOTOS_WARNING = "Read from the post's photos. Check the amounts."
 
 
 class Pipeline:
@@ -116,7 +123,16 @@ class Pipeline:
         if not draft.found_recipe and photo_as_video:
             # Its only audio is background music and there's no video to take frames
             # from, so speech-to-text and frames would cost money and find nothing.
-            raise ExtractionError(PHOTO_POST_NO_RECIPE)
+            # The recipe is usually in the photos. Full-size ones are ~2 MB each, so
+            # they're only sent once ffmpeg has shrunk them.
+            if self.frames is None:
+                raise ExtractionError(PHOTO_POST_NO_RECIPE)
+            draft = self._read_photos(photo_as_video, caption, self.frames, on_stage)
+            if not draft.found_recipe:
+                raise ExtractionError(PHOTO_POST_NOTHING)
+            draft.warnings.append(PHOTOS_WARNING)
+            draft.thumbnail_path = self._thumbnail(meta.thumbnail_url)
+            return draft
 
         if not draft.found_recipe and self.frames is None and self.transcriber is None:
             raise ExtractionError(NOTHING_TO_READ_VIDEO)
@@ -142,6 +158,23 @@ class Pipeline:
         self._require_recipe(draft)
         draft.thumbnail_path = self._thumbnail(meta.thumbnail_url)
         return draft
+
+    def _read_photos(
+        self, url: str, caption: str, frames: FrameExtractor, on_stage: StageCallback
+    ) -> RecipeDraft:
+        on_stage("Looking at the photos…")
+        self.work_dir.mkdir(parents=True, exist_ok=True)
+        tmp = Path(tempfile.mkdtemp(prefix="photos-", dir=self.work_dir))
+        try:
+            photos = self.fetcher.download_photo_post_images(url, tmp / "full")
+            if not photos:
+                raise ExtractionError(PHOTOS_UNAVAILABLE)
+            images = frames.shrink_images(photos, tmp / "small")
+            on_stage("Reading the photos…")
+            text = f"Caption:\n{caption or '(none)'}\n\nThe images are the post's photos, in order."
+            return self.extractor.extract(text, images=images)
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
 
     def _read_screen(
         self, url: str, caption: str, frames: FrameExtractor, on_stage: StageCallback
