@@ -18,11 +18,18 @@
   open at all: short links are resolved by reading their redirect and the post is read
   as `/@user/video/<id>`. Its caption path works on the Pi (job 38: the
   comedinewithbrie_ post, 12 ingredients, on Sonnet 5.5). `ffmpeg` is installed on the Pi. The Pi now
-  uses **Claude Sonnet 5.5** (`CLAUDE_MODEL=claude-sonnet-5-5` in
-  `/etc/meal-planner/.env`, owner's choice 2026-12-01; verified with the app's own
-  `get_settings()`). It costs half as much as Opus 5.5 ($2 / $10 per million tokens
-  against $4 / $20); the code default stays `claude-opus-5-5`, and switching back is
-  the same one-line edit plus a restart. v0.21.0 (#121) reads videos in this order, cheapest
+  uses **Claude Haiku 5.5** (`CLAUDE_MODEL=claude-haiku-5-5` in
+  `/etc/meal-planner/.env`, owner's choice 2026-12-01 15:08; verified with the app's own
+  `get_settings()` after the restart). Before that it ran Sonnet 5.5 for most of
+  2026-12-01 (the jobs 38–46 checks below). Haiku 5.5 costs $0.10 / $0.50 per million
+  tokens (prompts up to 100K tokens; $0.50 / $2.50 above), against $2 / $10 for Sonnet
+  5.5 and $4 / $20 for Opus 5.5. **Effort** is fixed at `low` in
+  `app/extraction/llm.py` for every model (not a setting; see the P2 below). Haiku has
+  **no server-side fallback**: the request still sends `fallbacks="default"`, which is
+  accepted, but a refusal stays a refusal ("Claude declined to read this post"). The
+  code default stays `claude-opus-5-5`; switching is
+  `sudo sed -i 's/^CLAUDE_MODEL=.*/CLAUDE_MODEL=<model>/' /etc/meal-planner/.env` plus
+  `sudo systemctl restart meal-planner`. v0.21.0 (#121) reads videos in this order, cheapest
   first: caption → speech-to-text (OpenAI, if `TRANSCRIBE_API_KEY` is set) → on-screen
   text as the backup: up to 20 keyframes taken with the system `ffmpeg`
   (`app/extraction/frames.py`) and sent to Claude as images. The backup also runs when
@@ -67,8 +74,9 @@
   `backups/meal-planner-before-<tag>-<time>.db` (newest 3). v0.17.3–v0.17.5 were deployed
   by hand; v0.18.0 was the first release the auto-deploy timer installed by itself, and
   it made its `meal-planner-before-v0.18.0-…` copy, so the timer's path works on the Pi.
-- **Next task:** try real videos on the Pi (first P1 below: speech-to-text and the
-  frames backup, on Sonnet 5.5), then the remaining iPhone checks. Then pick the next feature from
+- **Next task:** try real links on Haiku 5.5 (P1 below: a caption post, a spoken video,
+  a photo post, and an on-screen-only video for the frames backup), then the remaining
+  iPhone checks. Then pick the next feature from
   the design doc with the owner, or the remaining P3 items.
 - **Blockers:** none.
 
@@ -104,10 +112,19 @@ or known weakness.
       (`systemctl status meal-planner` shows the peak), and the cost in the Claude
       Console. Tune `MAX_FRAMES` / `MIN_INTERVAL_S` in `app/extraction/frames.py` if
       needed. (The spoken-recipe check is done: jobs 43–46.)
-- [ ] **P1** Check that Sonnet 5.5 reads recipes as well as Opus did: review the first
-      few recipes it extracts (captions, transcripts and frames). If quality drops,
-      set `CLAUDE_MODEL=claude-opus-5-5` back on the Pi and restart. The Claude
-      Console usage chart should now show Sonnet 5.5 for new requests.
+- [ ] **P1** Check that Haiku 5.5 reads recipes as well as Sonnet 5.5 did (switched
+      2026-12-01 15:08): review the first few recipes it extracts from a caption, a
+      transcript, slideshow photos and video frames. Small on-screen text in photos and
+      frames is the likeliest weak spot. Compare with Sonnet's results above (job 39:
+      Chicken Pot Pie, 15 ingredients; jobs 43–46). Note the time per job and the cost
+      in the Claude Console (should show Haiku 5.5). If quality drops, raise effort
+      first (P2 below) or set `CLAUDE_MODEL=claude-sonnet-5-5` back and restart.
+- [ ] **P2** Make effort a setting: `CLAUDE_EFFORT` in `.env` (`low`/`medium`/`high`/
+      `xhigh`/`max`, default `low`, validated in `app/config.py`, listed in
+      `.env.example` and the README), passed to `output_config` in
+      `app/extraction/llm.py` instead of the fixed `"low"`. Lets the owner trade cost
+      and time for quality without a release. Higher effort means more thinking tokens
+      and slower jobs (a photo post already takes ~49 s), so step up one level at a time.
 - [ ] **P3** Two third-party sites say OpenAI's `whisper-1` (the default
       `TRANSCRIBE_MODEL`) and `gpt-4o-mini-transcribe` shut down on 2027-02-26. Not
       confirmed on OpenAI's own pages. Check OpenAI's deprecations page before then
