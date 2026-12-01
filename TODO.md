@@ -2,11 +2,13 @@
 
 ## Start here next time
 
-- **Current state (2026-11-30):** v0.18.0 is tagged (on #96's commit `a7b9132`),
-  released, and running on the Pi (`/health` reports 0.18.0; database at migration 3).
-  v0.18.0 has one change, #95: the
-  copied/shared list bullets each item with "- " and puts a blank line between sections
-  (design 6.6). `main` is green: 441 pytest (98% coverage), 104 JS tests, ruff, mypy
+- **Current state (2026-11-30):** v0.18.1 is tagged (on #101's commit `cf45073`),
+  released, and running on the Pi (`/health` reports 0.18.1; database at migration 3).
+  v0.18.0 (#95) bullets each item in the copied/shared list with "- " and puts a blank
+  line between sections (design 6.6). v0.18.1 changes nothing visible: the Copy/Share
+  text is built only in `app.js` now (#99, `app/listtext.py` removed), and the JS tests
+  read the timing limits from `app.js` (#100, `appConst()` in `tests/js/harness.mjs`).
+  `main` is green: 434 pytest (98% coverage), 105 JS tests, ruff, mypy
   (`disallow_untyped_defs`), shellcheck, CI, CodeQL, pip-audit, gitleaks. Both whole-repo
   code reviews are fully fixed, across v0.17.1–v0.17.5 (#81, #83, #86, #89, #92).
 - **Pre-deploy backups:** since v0.17.3, `update.sh` keeps
@@ -29,10 +31,11 @@ or known weakness.
 - [ ] **P1** Check the day picker on This week on the iPhone. Picking a day moves the meal
       under that day without a reload, the Set button stays hidden, and Copy list starts
       with "Mon: …".
-- [ ] **P1** Once v0.18.0 is deployed, check on the iPhone that Copy list and Share list
-      give "- item" lines with a blank line between sections, and that this reads well
-      in Notes. Known trade-off (owner chose it in #95): a Notes checklist shows
-      "☐ - item".
+- [ ] **P1** Check on the iPhone that Copy list and Share list give the plan ("Mon: …"),
+      a blank line, then "- item" lines with a blank line between sections, and that
+      this reads well in Notes. v0.18.1 (#99) now builds this text from the page when
+      the button is tapped, so also check it leaves out lines ticked since the page
+      loaded. Known trade-off (owner chose it in #95): a Notes checklist shows "☐ - item".
 - [ ] **P1** On the iPhone, check that sharing a TikTok through the Shortcut still starts
       reading straight away (Safari should send `Sec-Fetch-Site: none`). A link to
       `/add?url=` from another site should only fill in the box.
