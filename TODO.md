@@ -2,10 +2,17 @@
 
 ## Start here next time
 
-- **Current state (2026-12-01):** v0.22.0 is tagged (on #129's commit `5f3fbd7`),
-  released, and running on the Pi (`/health` reports 0.22.0; deployed straight away
-  with `sudo deploy/update.sh --auto` over SSH; plain `update.sh` doesn't fetch, so it
-  misses a just-pushed tag). v0.22.0 (#128) reads a TikTok **photo post** whose caption
+- **Current state (2026-12-01):** v0.23.0 is tagged (on #136's commit `7630e94`),
+  released, and running on the Pi (`/health` reports 0.23.0; deployed straight away
+  at 15:27 with `sudo deploy/update.sh --auto` over SSH, which kept
+  `meal-planner-before-v0.23.0-…`; plain `update.sh` doesn't fetch, so it misses a
+  just-pushed tag). v0.23.0 (#135) makes **effort** a setting: `CLAUDE_EFFORT` in
+  `.env` (`low`/`medium`/`high`/`xhigh`/`max`, default `low`, case-insensitive; an
+  unknown value falls back to `low` with a startup warning). At `high` and above each
+  Claude request gets `max_tokens` 32,000 (not 16,000) and a 300 s timeout (not 120 s),
+  because thinking counts toward `max_tokens`. **The Pi runs Haiku 5.5 at `max`**
+  (owner's choice; `CLAUDE_EFFORT=max` in `/etc/meal-planner/.env`, verified with the
+  app's own `get_settings()` after the deploy; no warnings). v0.22.0 (#128) reads a TikTok **photo post** whose caption
   has no recipe from its slideshow photos: the `/video/` page's embedded data
   (`__UNIVERSAL_DATA_FOR_REHYDRATION__` → `imagePost.images`) lists them; up to 20 are
   downloaded (https, TikTok image servers only, 10 MB cap, **no redirects**: a
@@ -23,8 +30,8 @@
   `get_settings()` after the restart). Before that it ran Sonnet 5.5 for most of
   2026-12-01 (the jobs 38–46 checks below). Haiku 5.5 costs $0.10 / $0.50 per million
   tokens (prompts up to 100K tokens; $0.50 / $2.50 above), against $2 / $10 for Sonnet
-  5.5 and $4 / $20 for Opus 5.5. **Effort** is fixed at `low` in
-  `app/extraction/llm.py` for every model (not a setting; see the P2 below). Haiku has
+  5.5 and $4 / $20 for Opus 5.5. Effort was fixed at `low` until v0.23.0; Sonnet's
+  jobs and Haiku's first (job 47) ran at `low`. Haiku has
   **no server-side fallback**: the request still sends `fallbacks="default"`, which is
   accepted, but a refusal stays a refusal ("Claude declined to read this post"). The
   code default stays `claude-opus-5-5`; switching is
@@ -65,7 +72,7 @@
   must match the host; requests with neither header pass. That replaces the `SameSite`
   cookie as CSRF protection (design 6.8). Earlier, v0.18.x bulleted the copied list
   (#95), built its text only in `app.js` (#99, #100) and added **Select all** to the
-  copy fallback box (#105). `main` is green: 538 pytest (98% coverage), 105 JS tests,
+  copy fallback box (#105). `main` is green: 545 pytest (99% coverage), 105 JS tests,
   ruff, mypy (`disallow_untyped_defs`), shellcheck, CI, CodeQL, pip-audit, gitleaks,
   zizmor. Both whole-repo code reviews are fully fixed, across v0.17.1–v0.17.5 (#81,
   #83, #86, #89, #92). Every design-doc feature is built except reordering ingredient
@@ -74,9 +81,9 @@
   `backups/meal-planner-before-<tag>-<time>.db` (newest 3). v0.17.3–v0.17.5 were deployed
   by hand; v0.18.0 was the first release the auto-deploy timer installed by itself, and
   it made its `meal-planner-before-v0.18.0-…` copy, so the timer's path works on the Pi.
-- **Next task:** try real links on Haiku 5.5 (P1 below: a caption post, a spoken video,
-  a photo post, and an on-screen-only video for the frames backup), then the remaining
-  iPhone checks. Then pick the next feature from
+- **Next task:** try real links on Haiku 5.5 at `max` (P1 below: a caption post, a
+  spoken video, a photo post, and an on-screen-only video for the frames backup), then
+  the remaining iPhone checks. Then pick the next feature from
   the design doc with the owner, or the remaining P3 items.
 - **Blockers:** none.
 
@@ -112,19 +119,16 @@ or known weakness.
       (`systemctl status meal-planner` shows the peak), and the cost in the Claude
       Console. Tune `MAX_FRAMES` / `MIN_INTERVAL_S` in `app/extraction/frames.py` if
       needed. (The spoken-recipe check is done: jobs 43–46.)
-- [ ] **P1** Check that Haiku 5.5 reads recipes as well as Sonnet 5.5 did (switched
-      2026-12-01 15:08): review the first few recipes it extracts from a caption, a
-      transcript, slideshow photos and video frames. Small on-screen text in photos and
-      frames is the likeliest weak spot. Compare with Sonnet's results above (job 39:
-      Chicken Pot Pie, 15 ingredients; jobs 43–46). Note the time per job and the cost
-      in the Claude Console (should show Haiku 5.5). If quality drops, raise effort
-      first (P2 below) or set `CLAUDE_MODEL=claude-sonnet-5-5` back and restart.
-- [ ] **P2** Make effort a setting: `CLAUDE_EFFORT` in `.env` (`low`/`medium`/`high`/
-      `xhigh`/`max`, default `low`, validated in `app/config.py`, listed in
-      `.env.example` and the README), passed to `output_config` in
-      `app/extraction/llm.py` instead of the fixed `"low"`. Lets the owner trade cost
-      and time for quality without a release. Higher effort means more thinking tokens
-      and slower jobs (a photo post already takes ~49 s), so step up one level at a time.
+- [ ] **P1** Check Haiku 5.5 at `max` (since 2026-12-01 15:27): review the first few
+      recipes it extracts from a caption, a transcript, slideshow photos and video
+      frames. Small on-screen text in photos and frames is the likeliest weak spot.
+      Compare with Haiku at `low` (job 47: Chicken Fried Rice, 15 ingredients, 32 s,
+      from the transcript; good) and Sonnet at `low` (job 39: Chicken Pot Pie, 15
+      ingredients, 49 s; jobs 43–46, 17–19 s). Watch the **time per job** (max thinks
+      longest; each request may take up to 300 s) and the cost in the Claude Console
+      (should show Haiku 5.5). If it's too slow or costly, step down with
+      `CLAUDE_EFFORT=high` or `medium`; if quality drops, set
+      `CLAUDE_MODEL=claude-sonnet-5-5` back. Either is a `.env` edit plus a restart.
 - [ ] **P3** Two third-party sites say OpenAI's `whisper-1` (the default
       `TRANSCRIBE_MODEL`) and `gpt-4o-mini-transcribe` shut down on 2027-02-26. Not
       confirmed on OpenAI's own pages. Check OpenAI's deprecations page before then
