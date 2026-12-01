@@ -550,6 +550,8 @@ legend {
 /* Share list + Copy list side by side, same height whichever one leads */
 .bar-buttons { display: flex; gap: 0.75rem; }
 .bar-buttons button { flex: 1; min-height: 54px; font-size: 1.1rem; }
+/* only shown, under the list text, when copying failed (design 6.6) */
+.select-all { margin: 0.5rem 0 0.6rem; }
 
 /* Page transitions (design 6.10): pages cross-fade, and a recipe's photo glides between
    its card (or This week thumbnail) and the recipe page, matched by view-transition-name

@@ -26,11 +26,12 @@ const SECTIONS = () => [aisle("Produce", ["1½ onion", "6 cloves garlic"]), aisl
 const LIST = "Produce\n- 1½ onion\n- 6 cloves garlic\n\nSpices\n- salt";
 
 function weekPage({ aisles = SECTIONS(), navigator = {}, window = {}, execCommand } = {}) {
-  const area = new FakeElement({ attrs: { class: "visually-hidden", "aria-hidden": "true" } });
+  const area = new FakeElement({ attrs: { class: "visually-hidden", "aria-hidden": "true", tabindex: "-1" } });
   const toast = new FakeElement({ hidden: true });
   const copy = new FakeElement({ selectors: ["[data-copy]"], attrs: { class: "primary wide" } });
+  const selectAll = new FakeElement({ selectors: ["[data-select-all]"], hidden: true });
   const page = loadApp({
-    elements: { "[data-notes-text]": area, "[data-toast]": toast, "[data-copy]": copy },
+    elements: { "[data-notes-text]": area, "[data-toast]": toast, "[data-copy]": copy, "[data-select-all]": selectAll },
     all: { ".aisle": aisles },
     navigator,
     window,
@@ -40,7 +41,7 @@ function weekPage({ aisles = SECTIONS(), navigator = {}, window = {}, execComman
     await page.document.dispatch("click", copy);
     await page.flush();
   };
-  return { ...page, area, toast, copy, aisles, click };
+  return { ...page, area, toast, copy, selectAll, aisles, click };
 }
 
 /** A clipboard that records what was copied (last copy in `.text`). */
@@ -64,14 +65,27 @@ test("Copy falls back to execCommand on plain http://", async () => {
   assert.equal(toast.textContent, "Copied. Paste it into Notes.");
 });
 
-test("when copying fails, the list is shown to select by hand", async () => {
-  const { click, toast, area } = weekPage({ window: { isSecureContext: false }, execCommand: () => false });
+test("when copying fails, the list is shown with a Select all button (design 6.6)", async () => {
+  const { click, toast, area, selectAll, document, flush } = weekPage({
+    window: { isSecureContext: false }, execCommand: () => false,
+  });
+  assert.equal(selectAll.hidden, true, "hidden until copying fails");
   await click();
   assert.equal(area.value, LIST);
   assert.equal(area.classList.contains("visually-hidden"), false);
   assert.equal(area.hasAttribute("aria-hidden"), false);
+  assert.equal(area.hasAttribute("tabindex"), false, "reachable by keyboard once shown");
+  assert.equal(area.selected, true, "selected straight away");
+  assert.equal(area.rows, 6, "kept short (it scrolls) so the sticky bar doesn't cover the page");
+  assert.equal(selectAll.hidden, false);
+  assert.equal(toast.textContent, "Couldn't copy automatically. Tap Select all, then Copy.");
+  // the selection is easy to lose on a phone (a stray tap): the button selects it again
+  area.selected = false;
+  area.focused = false;
+  await document.dispatch("click", selectAll);
+  await flush();
+  assert.equal(area.focused, true);
   assert.equal(area.selected, true);
-  assert.equal(toast.textContent, "Couldn't copy automatically. Select the text above and copy it.");
 });
 
 test("ticked lines are left out and a section with nothing left is dropped", async () => {

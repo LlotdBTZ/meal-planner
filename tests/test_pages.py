@@ -618,6 +618,11 @@ def test_week_share_and_copy_buttons(client, conn):
     assert re.search(r'<button type="button"[^>]*data-share[^>]*hidden', body)
     assert re.search(r'<button type="button" class="primary wide" data-copy>', body)
     assert body.index("data-share") < body.index("data-copy")
+    # if copying fails, JS shows the text box (labelled for screen readers) and a
+    # Select all button under it (design 6.6); both start hidden
+    assert re.search(r'<textarea class="visually-hidden" data-notes-text[^>]*aria-label="', body)
+    assert re.search(r'<button type="button"[^>]*data-select-all hidden>Select all</button>', body)
+    assert body.index("data-notes-text") < body.index("data-select-all") < body.index("data-copy")
 
 
 def test_fetch_posts_get_204(client, conn):
