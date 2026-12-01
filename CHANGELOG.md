@@ -5,6 +5,20 @@ All notable changes to this project are noted here. Versions follow
 
 ## [Unreleased]
 
+## [0.18.2] - 2026-11-30
+
+### Fixed
+
+- If Copy list can't copy automatically (more likely on a plain http:// address), the
+  list now shows in a short box with a **Select all** button under it, so it's easy
+  to select again and copy by hand. The box can be reached by keyboard and is
+  labelled for screen readers (#105).
+
+### Changed
+
+- Behind the scenes: a new push to a pull request now cancels that PR's older checks,
+  and a release is never cancelled partway (#104).
+
 ## [0.18.1] - 2026-11-30
 
 ### Changed
