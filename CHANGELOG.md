@@ -5,6 +5,8 @@ All notable changes to this project are noted here. Versions follow
 
 ## [Unreleased]
 
+## [0.23.0] - 2026-12-01
+
 ### Added
 
 - `CLAUDE_EFFORT` in `.env` sets how hard Claude thinks when reading a recipe (`low`,
