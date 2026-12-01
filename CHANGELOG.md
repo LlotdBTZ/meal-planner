@@ -11,6 +11,12 @@ All notable changes to this project are noted here. Versions follow
   without a password (before, an empty password meant nobody could log in). Set it
   again to turn login back on.
 
+### Security
+
+- Changes (saving, deleting, planning, logging in) sent from another website are now
+  refused, so a page you visit can't quietly clear your week or delete a recipe. The app
+  checks the browser's `Sec-Fetch-Site` and `Origin` headers on every POST.
+
 ## [0.18.2] - 2026-11-30
 
 ### Fixed

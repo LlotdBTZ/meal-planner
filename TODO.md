@@ -56,9 +56,6 @@ or known weakness.
       `view-transition-name` styles from #74, or those names would have to move into
       CSS. The owner decided on 2026-11-29 to keep this low priority while the app is
       LAN-only.
-- [ ] **P3** `debt` CSRF protection is only the `SameSite=Lax` session cookie (no token
-      and no Origin check). That's acceptable on the LAN with current browsers. Add an
-      Origin/`Sec-Fetch-Site` check if the app is ever reachable from outside.
 - [ ] **P3** Week starts on Monday. If Sunday-first is wanted, change the `DAYS` order
       and remap the stored 0–6 values with a new migration. This was a follow-up in #77.
 - [ ] **P3** `fetch_page` doesn't refuse home-network or loopback addresses. Since v0.17.1
