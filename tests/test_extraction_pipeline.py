@@ -211,20 +211,43 @@ def test_empty_caption_goes_straight_to_frames(tmp_path):
     assert len(ex.inputs) == 1 and ex.inputs[0].startswith("Caption:\n(none)")
 
 
-def test_frames_come_before_the_transcript(tmp_path):
+def test_transcript_comes_before_the_frames(tmp_path):
+    # Speech-to-text is far cheaper than ~20 images, so frames are only the backup.
     ex = FakeExtractor(RecipeDraft(found_recipe=False), FOUND)
-    fetcher, tr = FakeFetcher(), FakeTranscriber()
-    make(tmp_path, ex, fetcher, tr, frames=FakeFrames()).run(TIKTOK)
-    assert tr.paths == [] and fetcher.audio_dirs == []
+    fetcher, tr, fr = FakeFetcher(), FakeTranscriber(), FakeFrames()
+    draft = make(tmp_path, ex, fetcher, tr, frames=fr).run(TIKTOK)
+    assert draft.found_recipe and len(tr.paths) == 1
+    assert fr.calls == [] and fetcher.video_dirs == []
+    assert not any("on-screen text" in w for w in draft.warnings)
 
 
-def test_transcript_is_tried_when_the_frames_have_no_recipe(tmp_path):
+def test_frames_are_tried_when_the_transcript_has_no_recipe(tmp_path):
     no = RecipeDraft(found_recipe=False)
     ex = FakeExtractor(no, no, FOUND)
-    tr = FakeTranscriber()
-    draft = make(tmp_path, ex, FakeFetcher(), tr, frames=FakeFrames()).run(TIKTOK)
-    assert draft.found_recipe and len(tr.paths) == 1
-    assert "Spoken in the video" in ex.inputs[2] and ex.images[2] == []
+    tr, fr = FakeTranscriber(), FakeFrames()
+    stages = []
+    draft = make(tmp_path, ex, FakeFetcher(), tr, frames=fr).run(TIKTOK, stages.append)
+    assert draft.found_recipe and len(tr.paths) == 1 and len(fr.calls) == 1
+    assert "Spoken in the video" in ex.inputs[1] and ex.images[1] == []
+    assert len(ex.images[2]) == 2
+    assert any("on-screen text" in w for w in draft.warnings)
+    assert stages[-4:] == [
+        "Listening to the video…",
+        "Reading the transcript…",
+        "Watching the video…",
+        "Reading the on-screen text…",
+    ]
+
+
+def test_frames_are_tried_when_transcription_fails(tmp_path, caplog):
+    # e.g. a video too long to transcribe, or OpenAI down: the frames still work.
+    ex = FakeExtractor(RecipeDraft(found_recipe=False), FOUND)
+    tr = FakeTranscriber(error=ExtractionError("This video is too long to transcribe."))
+    fetcher = FakeFetcher()
+    draft = make(tmp_path, ex, fetcher, tr, frames=FakeFrames()).run(TIKTOK)
+    assert draft.found_recipe and len(ex.images[1]) == 2
+    assert not fetcher.audio_dirs[0].exists()  # audio still cleaned up
+    assert any("too long to transcribe" in r.getMessage() for r in caplog.records)
 
 
 def test_no_recipe_in_caption_or_frames(tmp_path):

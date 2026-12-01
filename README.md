@@ -4,8 +4,8 @@ Save recipes from TikTok, Instagram, and blog links, pick meals for the week, an
 combined grocery list into iPhone Notes. Self-hosted on a Raspberry Pi next to Pi-hole.
 
 1. Share a TikTok/Instagram post (or paste a link or caption) → the recipe name and
-   ingredients are pulled out for you, reading the caption, or if needed the text shown
-   in the video (and the spoken audio, if you set up speech-to-text).
+   ingredients are pulled out for you, reading the caption, or if needed the spoken audio
+   (with speech-to-text set up) and then the text shown in the video.
 2. Check and fix the ingredients, then save.
 3. Tick the meals for this week (and put each on a day, if you like) → get one grocery list,
    grouped by aisle, with amounts added up.

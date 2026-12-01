@@ -1,9 +1,9 @@
 """Link (or pasted text) -> RecipeDraft (design §6.2).
 
-Order for social posts: caption first (cheap). Only if that has no recipe,
-read the on-screen text from still frames of the video (needs ffmpeg). Only if
-that has none either, download the audio, transcribe it (needs a transcription
-key), and read caption + transcript together.
+Order for social posts, cheapest first: the caption. Only if that has no
+recipe, download the audio, transcribe it (needs a transcription key), and read
+caption + transcript together. Only if that has none either (or isn't set up,
+or fails), read the on-screen text from still frames of the video (needs ffmpeg).
 """
 
 from __future__ import annotations
@@ -109,16 +109,23 @@ class Pipeline:
         if not draft.found_recipe and self.frames is None and self.transcriber is None:
             raise ExtractionError(NOTHING_TO_READ_VIDEO)
 
+        # Speech first: it costs far less than ~20 images. Frames are the backup.
+        if not draft.found_recipe and self.transcriber is not None:
+            try:
+                transcript = self._transcribe(url, on_stage)
+            except ExtractionError as e:
+                if self.frames is None:
+                    raise
+                log.warning("Transcription failed, trying on-screen text: %s", e)
+            else:
+                on_stage("Reading the transcript…")
+                text = f"Caption:\n{caption}\n\nSpoken in the video:\n{transcript}"
+                draft = self.extractor.extract(text)
+
         if not draft.found_recipe and self.frames is not None:
             draft = self._read_screen(url, caption, self.frames, on_stage)
             if draft.found_recipe:
                 draft.warnings.append(ON_SCREEN_WARNING)
-
-        if not draft.found_recipe and self.transcriber is not None:
-            transcript = self._transcribe(url, on_stage)
-            on_stage("Reading the transcript…")
-            text = f"Caption:\n{caption}\n\nSpoken in the video:\n{transcript}"
-            draft = self.extractor.extract(text)
 
         self._require_recipe(draft)
         draft.thumbnail_path = self._thumbnail(meta.thumbnail_url)

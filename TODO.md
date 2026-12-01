@@ -48,16 +48,13 @@ or known weakness.
       `TRANSCRIBE_API_KEY` is empty in `/etc/meal-planner/.env` (then
       `sudo systemctl restart meal-planner`). A spoken-only video should then say
       "No recipe in the caption… Paste the ingredients instead."
-- [ ] **P3** Spoken-only recipe videos without OpenAI: on-screen text is now read from
-      video frames (2026-12-01), but a recipe that's only spoken still needs
-      speech-to-text. If the owner wants it, put another provider (e.g. Groq or
-      Deepgram) behind the `Transcriber` protocol in `app/extraction/transcribe.py`.
-      Not on the Pi 3 itself (1GB RAM). Claude can't do this step: it takes no audio.
 - [ ] **P1** After the next release, on the Pi: `sudo apt-get install -y ffmpeg`,
-      restart, then try a few real videos whose recipe is only shown on screen. Check
-      the time it takes, that the app stays under `MemoryMax` (`systemctl status
-      meal-planner` shows memory), and the cost in the Claude Console. Tune
-      `MAX_FRAMES` / `MIN_INTERVAL_S` in `app/extraction/frames.py` if needed.
+      restart, then try a few real videos: one with a spoken recipe (speech-to-text,
+      now set up with an OpenAI key) and a few whose recipe is only shown on screen
+      with music (the frames backup). Check the time it takes, that the app stays
+      under `MemoryMax` (`systemctl status meal-planner` shows memory), and the cost in
+      the Claude Console. Tune `MAX_FRAMES` / `MIN_INTERVAL_S` in
+      `app/extraction/frames.py` if needed.
 - [ ] **P1** Check on an iPhone (iOS 18.2 or later): opening a recipe from Recipes or This
       week makes its photo glide into place, Back reverses it, and nothing animates with
       Settings → Accessibility → Motion → Reduce Motion on. This was the unticked item in #74.
