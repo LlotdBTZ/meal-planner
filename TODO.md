@@ -7,8 +7,8 @@
   0.20.0; database at migration 3) with **login off** (`APP_PASSWORD` empty). v0.20.0
   (#112) lets the app run on port 80: the systemd unit gains only `CAP_NET_BIND_SERVICE`,
   `PORT` still defaults to 8080 (README "A simple address", `docs/DECISIONS.md`). On the
-  Pi, Pi-hole's admin page moved to `8081o,443os,…` and `meal.plans` is a Pi-hole Local DNS
-  record. The owner checked on the iPhone that the Home Screen app and Shortcut use the new
+  Pi, Pi-hole's admin page moved to `8081o,443os,…` (the nftables firewall allows 8081,
+  not 8080, from the LAN) and `meal.plans` is a Pi-hole Local DNS record. The owner checked on the iPhone that the Home Screen app and Shortcut use the new
   address, that saving, planning, remove/Undo and copying aren't blocked by the
   cross-site check, and that the Shortcut still starts reading straight away. v0.19.0
   makes login optional (#108): with `APP_PASSWORD` empty every page opens without a
@@ -49,10 +49,6 @@ or known weakness.
       If copying ever fails (more likely on plain `http://`), check that the box shows
       with **Select all** under it, and that Select all followed by Safari's Copy works
       (v0.18.2, #105; only tested in headless Edge so far).
-- [ ] **P3** Pi-hole's admin page on `http://<pi>:8081/admin` times out from the LAN
-      (a firewall on the Pi is the likely cause; `https://pi.hole/admin` works). Check
-      `sudo ufw status; sudo nft list ruleset` and allow 8081 from the LAN, or drop 8081
-      from `webserver.port`. Pi config only, nothing in the repo.
 - [ ] **P3** `debt` The week page loads each meal with its own `get_recipe()` call
       (one query per meal). That's fine for about 10 meals on a Pi. Batch the queries if
       the page gets slow.
