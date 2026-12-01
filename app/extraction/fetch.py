@@ -1,4 +1,4 @@
-"""Fetch social posts with yt-dlp: caption metadata, audio, and thumbnails."""
+"""Fetch social posts with yt-dlp: caption metadata, audio, video, and thumbnails."""
 
 from __future__ import annotations
 
@@ -22,6 +22,7 @@ __all__ = ["SOCIAL_PLATFORMS", "PostFetcher", "PostMetadata", "detect_platform",
 log = logging.getLogger(__name__)
 
 MAX_THUMBNAIL_BYTES = 5 * 1024 * 1024
+MAX_VIDEO_BYTES = 100 * 1024 * 1024  # recipe clips at 720p are far smaller
 _IMAGE_EXTENSIONS = {"image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp"}
 
 
@@ -115,6 +116,29 @@ class PostFetcher:
         if not path.is_file():
             raise ExtractionError("Couldn't download the video's audio.")
         return path
+
+    def download_video(self, url: str, dest_dir: Path) -> tuple[Path, float | None]:
+        """Download a small copy of the video (for its on-screen text).
+
+        Returns the file and the video's length in seconds, if known.
+        """
+        dest_dir.mkdir(parents=True, exist_ok=True)
+        opts = self._options(
+            # Single-file formats only, so yt-dlp never needs ffmpeg to merge.
+            format="b[height<=720]/bv*[height<=720]/w",
+            max_filesize=MAX_VIDEO_BYTES,
+            outtmpl=str(dest_dir / "video.%(ext)s"),
+        )
+        try:
+            with self.ydl_factory(opts) as ydl:
+                info = ydl.extract_info(url, download=True)
+                path = Path(ydl.prepare_filename(info))
+        except DownloadError as e:
+            raise friendly_download_error(e) from e
+        if not path.is_file():
+            raise ExtractionError("Couldn't download the video. Paste the ingredients instead.")
+        duration = info.get("duration")
+        return path, float(duration) if duration else None
 
     def save_thumbnail(self, image_url: str, dest_dir: Path) -> str | None:
         """Save an image locally (CDN links expire). Returns the filename, or None.

@@ -1,7 +1,9 @@
 """Link (or pasted text) -> RecipeDraft (design §6.2).
 
-Order for social posts: caption first (cheap), and only if that has no recipe,
-download the audio, transcribe it, and read caption + transcript together.
+Order for social posts: caption first (cheap). Only if that has no recipe,
+read the on-screen text from still frames of the video (needs ffmpeg). Only if
+that has none either, download the audio, transcribe it (needs a transcription
+key), and read caption + transcript together.
 """
 
 from __future__ import annotations
@@ -16,7 +18,9 @@ from urllib.parse import urljoin
 import httpx2
 
 from app.config import Settings
+from app.extraction import frames as frames_mod
 from app.extraction.fetch import SOCIAL_PLATFORMS, PostFetcher, detect_platform, is_url
+from app.extraction.frames import FfmpegFrames, FrameExtractor
 from app.extraction.llm import ClaudeExtractor, RecipeExtractor
 from app.extraction.platforms import shared_link
 from app.extraction.schema import ExtractionError, RecipeDraft
@@ -28,6 +32,11 @@ log = logging.getLogger(__name__)
 StageCallback = Callable[[str], None]
 
 NO_RECIPE = "Couldn't find a recipe in this post. Paste the ingredients instead."
+NOTHING_TO_READ_VIDEO = (
+    "No recipe in the caption, and reading the video isn't set up (ffmpeg on the Pi, "
+    "or TRANSCRIBE_API_KEY). Paste the ingredients instead."
+)
+ON_SCREEN_WARNING = "Read from on-screen text in the video. Check the amounts."
 
 
 class Pipeline:
@@ -39,10 +48,12 @@ class Pipeline:
         thumbnails_dir: Path,
         work_dir: Path,
         http: httpx2.Client | None = None,
+        frames: FrameExtractor | None = None,
     ) -> None:
         self.fetcher = fetcher
         self.extractor = extractor
         self.transcriber = transcriber
+        self.frames = frames
         self.thumbnails_dir = thumbnails_dir
         self.work_dir = work_dir
         self.http = http or httpx2.Client(timeout=20.0, follow_redirects=True)
@@ -95,19 +106,41 @@ class Pipeline:
             on_stage("Reading the caption…")
             draft = self.extractor.extract(caption)
 
-        if not draft.found_recipe:
-            if self.transcriber is None:
-                raise ExtractionError(
-                    "No recipe in the caption, and video transcription isn't set up "
-                    "(TRANSCRIBE_API_KEY). Paste the ingredients instead."
-                )
+        if not draft.found_recipe and self.frames is None and self.transcriber is None:
+            raise ExtractionError(NOTHING_TO_READ_VIDEO)
+
+        if not draft.found_recipe and self.frames is not None:
+            draft = self._read_screen(url, caption, self.frames, on_stage)
+            if draft.found_recipe:
+                draft.warnings.append(ON_SCREEN_WARNING)
+
+        if not draft.found_recipe and self.transcriber is not None:
             transcript = self._transcribe(url, on_stage)
             on_stage("Reading the transcript…")
             text = f"Caption:\n{caption}\n\nSpoken in the video:\n{transcript}"
-            draft = self._require_recipe(self.extractor.extract(text))
+            draft = self.extractor.extract(text)
 
+        self._require_recipe(draft)
         draft.thumbnail_path = self._thumbnail(meta.thumbnail_url)
         return draft
+
+    def _read_screen(
+        self, url: str, caption: str, frames: FrameExtractor, on_stage: StageCallback
+    ) -> RecipeDraft:
+        on_stage("Watching the video…")
+        self.work_dir.mkdir(parents=True, exist_ok=True)
+        tmp = Path(tempfile.mkdtemp(prefix="video-", dir=self.work_dir))
+        try:
+            video, duration = self.fetcher.download_video(url, tmp)
+            images = frames.extract_frames(video, tmp / "frames", duration)
+            on_stage("Reading the on-screen text…")
+            text = (
+                f"Caption:\n{caption or '(none)'}\n\n"
+                "The images are frames from the video, in order."
+            )
+            return self.extractor.extract(text, images=images)
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
 
     def _transcribe(self, url: str, on_stage: StageCallback) -> str:
         on_stage("Listening to the video…")
@@ -137,13 +170,16 @@ class Pipeline:
 
 
 def build_pipeline(settings: Settings) -> Pipeline:
-    """Wire the real fetcher, Claude, and (if a key is set) transcription."""
+    """Wire the real fetcher, Claude, on-screen text (if ffmpeg is installed) and
+    transcription (if a key is set)."""
     transcriber = (
         OpenAITranscriber(settings.transcribe_api_key, settings.transcribe_model)
         if settings.transcribe_api_key
         else None
     )
+    ffmpeg = frames_mod.find_ffmpeg()
     return Pipeline(
+        frames=FfmpegFrames(ffmpeg) if ffmpeg else None,
         fetcher=PostFetcher(cookies=settings.ytdlp_cookies),
         extractor=ClaudeExtractor(settings.anthropic_api_key, settings.claude_model),
         transcriber=transcriber,

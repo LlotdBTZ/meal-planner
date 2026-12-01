@@ -37,6 +37,8 @@ jobs:
       # The one unlocked dependency, on purpose: the Pi auto-updates yt-dlp
       # weekly, so test against the latest release too (see CLAUDE.md).
       - run: pip install yt-dlp
+      # The Pi's ffmpeg (deploy/install.sh), so the real frame-extraction test runs.
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
       - name: Lock files match pyproject.toml
         if: matrix.python-version == '3.11'
         run: |

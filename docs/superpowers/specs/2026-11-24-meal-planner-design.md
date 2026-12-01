@@ -19,6 +19,9 @@ put on a day of the week, and the copied list starts with that plan (2, 6.1, 6.3
 meal in this week still is.
 Revised 2026-11-30 (requested by owner 2026-11-30): the copied/shared list
 bullets each item with "- " and puts a blank line between sections (6.6).
+Revised 2026-12-01 (requested by owner 2026-12-01): when a video's caption has
+no recipe, Claude reads on-screen text from still frames of the video, taken
+with ffmpeg, before trying speech-to-text, which is now optional (5, 6.2).
 
 ## 1. Intent
 
@@ -105,7 +108,9 @@ without grocery-store integration.
 - No Docker. A Python virtualenv + a systemd service that starts on boot.
 - Fetching posts: yt-dlp, used as a Python library.
 - Reading recipes: Claude API.
-- Transcribing audio: an external speech-to-text API (not run on the Pi).
+- Reading videos: still frames (system ffmpeg) sent to Claude as images, for
+  recipes shown as on-screen text.
+- Transcribing audio (optional): an external speech-to-text API (not run on the Pi).
 - Access: one shared password; LAN by default; Tailscale as an optional last step.
 - Repo: GitHub, named `meal-planner`.
 
@@ -265,10 +270,20 @@ but it was never built; it can follow later if it's missed.
 3. **Caption pass:** send the caption to Claude with a structured-output
    request (schema in 6.4). Claude also reports whether the caption actually
    contained an ingredient list.
-4. **Audio pass (only if step 3 found no ingredients):** yt-dlp downloads the
-   audio-only stream (no ffmpeg conversion; m4a/mp4 audio is accepted by
-   transcription APIs). Send to the transcription API. Send caption +
-   transcript to Claude again. Delete the audio file afterwards.
+4. **On-screen text pass (only if step 3 found no ingredients, and ffmpeg is
+   installed):** many recipe videos show the ingredients as text on screen.
+   yt-dlp downloads a small single-file copy of the video (720p or less, no
+   merging). ffmpeg takes up to 20 still frames from its keyframes, spread over
+   the video and at least 2 s apart, 720 px wide. Send the frames (images) and
+   the caption to Claude in one request. A recipe found this way gets a warning
+   to check the amounts. Delete the video and frames afterwards. Claude can't
+   take audio, so this is the Claude-only way to read a video.
+4a. **Audio pass (only if no ingredients yet, and a transcription key is set):**
+   yt-dlp downloads the audio-only stream (no ffmpeg conversion; m4a/mp4 audio
+   is accepted by transcription APIs). Send to the transcription API. Send
+   caption + transcript to Claude again. Delete the audio file afterwards.
+   With neither ffmpeg nor a transcription key, a post whose caption has no
+   recipe asks the user to paste the ingredients.
 5. **Non-social links (recipe blogs):** fetch the page; if it has a
    schema.org `Recipe` JSON-LD block, use it directly; otherwise send the
    page's main text to Claude. Nice-to-have, cheap to include.

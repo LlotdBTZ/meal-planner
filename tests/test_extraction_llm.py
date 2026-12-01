@@ -123,3 +123,36 @@ def test_other_type_errors_are_not_hidden():
     client, _ = fake_client(error=TypeError("unexpected keyword"))
     with pytest.raises(TypeError):
         ClaudeExtractor("k", client=client).extract("caption")
+
+
+def test_images_are_sent_before_the_text_as_base64_jpegs(tmp_path):
+    frame1, frame2 = tmp_path / "frame-001.jpg", tmp_path / "frame-002.jpg"
+    frame1.write_bytes(b"one")
+    frame2.write_bytes(b"two")
+    client, messages = fake_client(json.dumps(RECORDED))
+    ClaudeExtractor("k", client=client).extract("Caption:\nyum", images=[frame1, frame2])
+
+    [call] = messages.calls
+    [message] = call["messages"]
+    assert message["role"] == "user"
+    first, second, text = message["content"]
+    assert first == {
+        "type": "image",
+        "source": {"type": "base64", "media_type": "image/jpeg", "data": "b25l"},
+    }
+    assert second["source"]["data"] == "dHdv"
+    assert text == {"type": "text", "text": "<source>\nCaption:\nyum\n</source>"}
+
+
+def test_images_alone_still_call_the_api(tmp_path):
+    frame = tmp_path / "frame-001.jpg"
+    frame.write_bytes(b"x")
+    client, messages = fake_client(json.dumps(RECORDED))
+    assert ClaudeExtractor("k", client=client).extract("", images=[frame]).found_recipe
+    assert len(messages.calls) == 1
+
+
+def test_prompt_explains_video_frames():
+    from app.extraction.llm import SYSTEM_PROMPT
+
+    assert "frames" in SYSTEM_PROMPT and "on-screen" in SYSTEM_PROMPT

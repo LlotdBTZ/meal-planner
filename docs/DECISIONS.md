@@ -5,6 +5,27 @@ Significant design and architecture decisions, newest first. The design doc
 this log says *why* it was built that way. Earlier decisions are recorded in the design
 doc's revision notes and in PR descriptions.
 
+## 2026-12-01: Read on-screen text from video frames with Claude, using system ffmpeg
+
+- **Decision:** When a video's caption has no recipe, download a small copy of the
+  video (720p or less, single file), take up to 20 keyframes at least 2 s apart with the
+  system `ffmpeg` (`-skip_frame nokey`), and send them as JPEG images to Claude with the
+  caption. This runs before speech-to-text, which is now optional. `install.sh` installs
+  `ffmpeg`. Without it, the step is skipped.
+- **Alternatives:** Speech-to-text only (OpenAI), which the owner doesn't want to use.
+  Another speech-to-text provider (Groq, Deepgram). Speech-to-text on the Pi 3, which has
+  too little RAM. A Python video library (e.g. PyAV or OpenCV) instead of the ffmpeg
+  binary. Every frame at a fixed rate instead of keyframes only.
+- **Rationale:** The Claude API takes text, images and PDFs but not audio, so frames
+  are the only way to read a video with the Claude key alone. Many recipe videos show
+  the ingredients on screen. The ffmpeg binary is one apt package and adds no Python
+  dependency; it runs as a child process with an argument list (no shell). Decoding
+  only keyframes keeps time and memory down on a Pi 3, inside the service's 300 MB
+  `MemoryMax`, and on-screen text stays up for seconds, so the missed frames rarely
+  matter. Cost is roughly 1,200 input tokens per 720×1280 frame (about $0.10 for 20 on
+  Opus 5.5), paid only when the caption has no recipe. Spoken-only recipes still need
+  a transcription key.
+
 ## 2026-11-30: Port 80 by moving Pi-hole's admin page, not a reverse proxy
 
 - **Decision:** The app may listen on port 80 (`PORT=80`) for an address without a port.
