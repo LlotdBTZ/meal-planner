@@ -99,11 +99,38 @@ def test_changing_password_logs_everyone_out(tmp_path):
     assert second.get("/").status_code == 303
 
 
-def test_no_password_configured_means_no_login(tmp_path):
+def test_no_password_configured_turns_login_off(tmp_path):
     client = make_client(tmp_path, APP_PASSWORD="")
-    resp = login(client, "")
-    assert resp.status_code == 401
-    assert "APP_PASSWORD" in resp.text
+    assert client.get("/").status_code == 200
+    assert client.get("/add?url=https%3A%2F%2Fwww.tiktok.com%2Fx").status_code == 200
+    assert client.get("/api/whoami").json() == {"logged_in": True}
+    resp = client.post("/week/clear?next=/week")
+    assert resp.status_code == 303
+    assert not resp.headers["location"].startswith("/login")
+
+
+def test_login_off_is_logged_loudly_at_startup(tmp_path, caplog):
+    make_client(tmp_path, APP_PASSWORD="")
+    assert any(
+        r.levelname == "WARNING" and "login is OFF" in r.getMessage() for r in caplog.records
+    )
+
+
+def test_login_on_logs_no_warning(tmp_path, caplog):
+    make_client(tmp_path)
+    assert not any("login is OFF" in r.getMessage() for r in caplog.records)
+
+
+@pytest.mark.parametrize("next_", ["/week", "https://evil.example/", "/\\evil.example"])
+def test_login_goes_home_when_login_is_off(tmp_path, next_):
+    # Never redirects to the given next=, so there's nothing to misuse (CodeQL #13, #14).
+    client = make_client(tmp_path, APP_PASSWORD="")
+    resp = client.get("/login", params={"next": next_})
+    assert resp.status_code == 303
+    assert resp.headers["location"] == "/"
+    resp = login(client, "", next_=next_)
+    assert resp.status_code == 303
+    assert resp.headers["location"] == "/"
 
 
 def test_too_many_failures_are_blocked(client):

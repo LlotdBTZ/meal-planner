@@ -5,6 +5,22 @@ Significant design and architecture decisions, newest first. The design doc
 this log says *why* it was built that way. Earlier decisions are recorded in the design
 doc's revision notes and in PR descriptions.
 
+## 2026-11-30: Login is optional; an empty `APP_PASSWORD` turns it off
+
+- **Decision:** With no `APP_PASSWORD`, `require_login` lets every request through and
+  `/login` redirects home (never to its `next=`, so there is no new redirect target).
+  With a password set, nothing changes.
+- **Alternatives:** Deleting the login code entirely (harder to bring back if the app is
+  ever reachable from outside the LAN), or a separate `AUTH_DISABLED` flag (two settings
+  for one choice, though it wouldn't fail open if `.env` went missing). Instead, startup
+  logs a loud warning whenever login is off, so an accidental fail-open shows up in
+  `journalctl`. A missing `.env` also loses the API keys, so it wouldn't go unnoticed.
+- **Rationale:** The owner runs it on a trusted home LAN and finds the password a
+  nuisance. An empty password used to lock everyone out, so no working setup changes
+  meaning. Trade-off: with login off, anyone on the LAN can use the app and spend Claude
+  credits, and CSRF protection (which relied on the `SameSite` session cookie) no longer
+  applies. See the CSRF item in `TODO.md`.
+
 ## 2026-11-30: The copied list's text is built only in app.js
 
 - **Decision:** `listText()` in `app/static/app.js` builds the Copy/Share text (plan

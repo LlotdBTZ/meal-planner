@@ -482,7 +482,9 @@ an address or spend Claude credits without the user's say.
 
 ### 6.8 Login
 
-- One password, set in config (`APP_PASSWORD`). Login page sets a long-lived
+- Optional. Leave `APP_PASSWORD` empty and there is no login: every page opens
+  straight away (for a home LAN where everyone on it may use the app).
+- With `APP_PASSWORD` set: one password; the login page sets a long-lived
   signed session cookie (~1 year), so the user logs in once per device.
 - Keep auth in one place (a dependency/middleware) so real accounts can
   replace it later.
