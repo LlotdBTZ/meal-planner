@@ -2,16 +2,18 @@
 
 ## Start here next time
 
-- **Current state (2026-12-01):** v0.21.1 is tagged (on #126's commit `6560faf`),
-  released, and running on the Pi (`/health` reports 0.21.1; deployed straight away
+- **Current state (2026-12-01):** v0.22.0 is tagged (on #129's commit `5f3fbd7`),
+  released, and running on the Pi (`/health` reports 0.22.0; deployed straight away
   with `sudo deploy/update.sh --auto` over SSH; plain `update.sh` doesn't fetch, so it
-  misses a just-pushed tag). v0.21.1 (#125) fixes TikTok **photo posts** (slideshows),
-  which failed with "That link isn't supported": yt-dlp can't open `/@user/photo/<id>`
-  links, so the app resolves `tiktok.com/t/…` / `vm.tiktok.com` short links by reading
-  their redirect (`HEAD`, not followed) and reads the post as `/@user/video/<id>`,
-  which gives the caption. If the caption has no recipe, it says the recipe is
-  probably in the photos and skips speech-to-text and frames (the only audio is
-  music). Reading the photos is the P2 below. `ffmpeg` is installed on the Pi. The Pi now
+  misses a just-pushed tag). v0.22.0 (#128) reads a TikTok **photo post** whose caption
+  has no recipe from its slideshow photos: the `/video/` page's embedded data
+  (`__UNIVERSAL_DATA_FOR_REHYDRATION__` → `imagePost.images`) lists them; up to 20 are
+  downloaded (https, TikTok image servers only, 10 MB cap, **no redirects**: a
+  security review found an allowlist bypass through redirects, fixed before merge),
+  shrunk to 720 px with ffmpeg and sent to Claude. v0.21.1 (#125) made photo posts
+  open at all: short links are resolved by reading their redirect and the post is read
+  as `/@user/video/<id>`. Its caption path works on the Pi (job 38: the
+  comedinewithbrie_ post, 12 ingredients, on Sonnet 5.5). `ffmpeg` is installed on the Pi. The Pi now
   uses **Claude Sonnet 5.5** (`CLAUDE_MODEL=claude-sonnet-5-5` in
   `/etc/meal-planner/.env`, owner's choice 2026-12-01; verified with the app's own
   `get_settings()`). It costs half as much as Opus 5.5 ($2 / $10 per million tokens
@@ -48,7 +50,7 @@
   must match the host; requests with neither header pass. That replaces the `SameSite`
   cookie as CSRF protection (design 6.8). Earlier, v0.18.x bulleted the copied list
   (#95), built its text only in `app.js` (#99, #100) and added **Select all** to the
-  copy fallback box (#105). `main` is green: 518 pytest (98% coverage), 105 JS tests,
+  copy fallback box (#105). `main` is green: 538 pytest (98% coverage), 105 JS tests,
   ruff, mypy (`disallow_untyped_defs`), shellcheck, CI, CodeQL, pip-audit, gitleaks,
   zizmor. Both whole-repo code reviews are fully fixed, across v0.17.1–v0.17.5 (#81,
   #83, #86, #89, #92). Every design-doc feature is built except reordering ingredient
@@ -67,7 +69,7 @@ or known weakness.
 
 ## Open
 
-- [ ] **P1** After the next release, share the photo post `tiktok.com/t/ZPNQQUqbt/`
+- [ ] **P1** Now that v0.22.0 is deployed, share the photo post `tiktok.com/t/ZPNQQUqbt/`
       (chicken pot pie; recipe only in its 21 photos). Expect "Looking at the
       photos…", "Reading the photos…", then the "Read from the post's photos" warning.
       Check the recipe, the time (download + shrink took ~26 s in a dry run on the Pi),
@@ -84,8 +86,7 @@ or known weakness.
       check `extraction_jobs` for the step each ended on, the time it took, that the
       app stays under `MemoryMax` (`systemctl status meal-planner` shows the peak), and
       the cost in the Claude Console and OpenAI's usage page. Tune `MAX_FRAMES` /
-      `MIN_INTERVAL_S` in `app/extraction/frames.py` if needed. Also try the photo post
-      `tiktok.com/t/ZPNQxERXR/` (recipe in its caption; it should now work).
+      `MIN_INTERVAL_S` in `app/extraction/frames.py` if needed.
 - [ ] **P1** Check that Sonnet 5.5 reads recipes as well as Opus did: review the first
       few recipes it extracts (captions, transcripts and frames). If quality drops,
       set `CLAUDE_MODEL=claude-opus-5-5` back on the Pi and restart. The Claude
