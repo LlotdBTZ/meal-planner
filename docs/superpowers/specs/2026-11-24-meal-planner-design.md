@@ -488,6 +488,10 @@ an address or spend Claude credits without the user's say.
   signed session cookie (~1 year), so the user logs in once per device.
 - Keep auth in one place (a dependency/middleware) so real accounts can
   replace it later.
+- Changes from other websites are refused (CSRF): every POST whose
+  `Sec-Fetch-Site` isn't `same-origin` or `none`, or (without that header) whose
+  `Origin` isn't this app, gets a 403. Requests with neither header (curl, old
+  browsers) pass. Page views (GET) are never blocked, so links and the Shortcut work.
 
 ### 6.9 Running on the Pi
 

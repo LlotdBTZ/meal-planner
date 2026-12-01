@@ -5,6 +5,21 @@ Significant design and architecture decisions, newest first. The design doc
 this log says *why* it was built that way. Earlier decisions are recorded in the design
 doc's revision notes and in PR descriptions.
 
+## 2026-11-30: Refuse cross-site POSTs by `Sec-Fetch-Site`/`Origin`
+
+- **Decision:** `app/csrf.py` middleware returns 403 for any non-GET/HEAD/OPTIONS
+  request whose `Sec-Fetch-Site` is not `same-origin` or `none`; when that header is
+  missing, `Origin` (if sent) must match the `Host` (host and port). Requests with
+  neither header pass. It covers `/login` too (login CSRF, rate-limit burning).
+- **Alternatives:** Per-form CSRF tokens (a hidden field on every form and a header on
+  every `fetch`, plus storage tied to a session that won't exist when login is off), or
+  relying on the `SameSite=Lax` cookie alone (gone once login is optional).
+- **Rationale:** Every browser the app targets (Safari 16.4+, Chrome, Firefox) sends
+  `Sec-Fetch-Site`, and all send `Origin` on POST, so a header check stops cross-site
+  forms with no changes to templates or `app.js`. `same-site` is refused because other
+  apps on the Pi (Pi-hole on port 80) or LAN names count as the same site. Letting
+  header-less requests through only admits clients a website can't drive.
+
 ## 2026-11-30: Login is optional; an empty `APP_PASSWORD` turns it off
 
 - **Decision:** With no `APP_PASSWORD`, `require_login` lets every request through and
@@ -19,7 +34,7 @@ doc's revision notes and in PR descriptions.
   nuisance. An empty password used to lock everyone out, so no working setup changes
   meaning. Trade-off: with login off, anyone on the LAN can use the app and spend Claude
   credits, and CSRF protection (which relied on the `SameSite` session cookie) no longer
-  applies. See the CSRF item in `TODO.md`.
+  applies. The cross-site POST check (entry above) replaces it.
 
 ## 2026-11-30: The copied list's text is built only in app.js
 

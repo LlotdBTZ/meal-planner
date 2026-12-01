@@ -15,6 +15,7 @@ from app import db, jobs
 from app.auth import Auth, LoginRequired, login_redirect
 from app.auth import router as auth_router
 from app.config import Settings, get_settings
+from app.csrf import CrossSiteMiddleware
 from app.routes import api, pages
 from app.templating import STATIC_DIR
 
@@ -86,6 +87,7 @@ def create_app(settings: Settings | None = None, runner: jobs.Runner | None = No
     app.state.settings = settings
     app.state.auth = Auth(settings)
     app.state.jobs = worker
+    app.add_middleware(CrossSiteMiddleware)
 
     @app.exception_handler(LoginRequired)
     def _login_required(request: Request, exc: LoginRequired) -> Response:
