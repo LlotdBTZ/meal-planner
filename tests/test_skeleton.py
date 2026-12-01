@@ -60,6 +60,19 @@ def test_ordinary_keys_are_not_flagged():
     assert key_warnings(get_settings({"TRANSCRIBE_API_KEY": "sk-proj-fake"})) == []
 
 
+def test_effort_defaults_to_low_and_is_read_from_env():
+    assert get_settings({}).claude_effort == "low"
+    assert get_settings({"CLAUDE_EFFORT": " MAX "}).claude_effort == "max"
+    assert key_warnings(get_settings({"CLAUDE_EFFORT": "max"})) == []
+
+
+def test_unknown_effort_is_flagged_and_falls_back_to_low():
+    s = get_settings({"CLAUDE_EFFORT": "maximum"})
+    assert s.claude_effort == "low"
+    [warning] = key_warnings(s)
+    assert "CLAUDE_EFFORT" in warning and "low" in warning
+
+
 def test_key_mix_up_is_logged_at_startup(tmp_path, caplog):
     create_app(get_settings({"DATA_DIR": str(tmp_path), "TRANSCRIBE_API_KEY": "sk-ant-fake"}))
     assert any(

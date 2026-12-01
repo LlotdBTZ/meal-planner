@@ -233,7 +233,9 @@ def build_pipeline(settings: Settings) -> Pipeline:
     return Pipeline(
         frames=FfmpegFrames(ffmpeg) if ffmpeg else None,
         fetcher=PostFetcher(cookies=settings.ytdlp_cookies),
-        extractor=ClaudeExtractor(settings.anthropic_api_key, settings.claude_model),
+        extractor=ClaudeExtractor(
+            settings.anthropic_api_key, settings.claude_model, effort=settings.claude_effort
+        ),
         transcriber=transcriber,
         thumbnails_dir=settings.thumbnails_dir,
         work_dir=settings.work_dir,

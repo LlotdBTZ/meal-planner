@@ -6,7 +6,7 @@ import base64
 import json
 from collections.abc import Sequence
 from pathlib import Path
-from typing import Any, Protocol
+from typing import Any, Literal, Protocol
 
 import anthropic
 from anthropic.types.beta import (
@@ -16,10 +16,23 @@ from anthropic.types.beta import (
     BetaTextBlockParam,
 )
 
+from app.config import DEFAULT_EFFORT
 from app.extraction.schema import EXTRACTION_SCHEMA, ExtractionError, RecipeDraft, parse_draft
 
 DEFAULT_MODEL = "claude-opus-5-5"
 FALLBACK_BETA = "server-side-fallback-2026-07-01"
+
+# (max_tokens, request timeout in seconds) per effort. Thinking counts toward
+# max_tokens, so higher effort needs more room and more time; the app's polling
+# waits ~10 minutes, so 300 s per attempt still fits.
+Effort = Literal["low", "medium", "high", "xhigh", "max"]
+EFFORT_LIMITS: dict[Effort, tuple[int, float]] = {
+    "low": (16000, 120.0),
+    "medium": (16000, 120.0),
+    "high": (32000, 300.0),
+    "xhigh": (32000, 300.0),
+    "max": (32000, 300.0),
+}
 
 SYSTEM_PROMPT = """\
 You read recipe sources (social media captions, video transcripts, video \
@@ -96,22 +109,27 @@ class ClaudeExtractor:
         api_key: str,
         model: str = DEFAULT_MODEL,
         client: Any | None = None,
+        effort: str = DEFAULT_EFFORT,
     ) -> None:
         self.model = model or DEFAULT_MODEL
+        # An unknown value falls back to low (startup already logged a warning).
+        self.effort: Effort = next((e for e in EFFORT_LIMITS if e == effort), "low")
         self.client = client or anthropic.Anthropic(api_key=api_key or None, timeout=120.0)
 
     def extract(self, source_text: str, images: Sequence[Path] = ()) -> RecipeDraft:
         if not source_text.strip() and not images:
             return RecipeDraft(found_recipe=False)
+        max_tokens, timeout = EFFORT_LIMITS[self.effort]
         try:
             response = self.client.beta.messages.create(
                 model=self.model,
-                max_tokens=16000,
+                max_tokens=max_tokens,
+                timeout=timeout,
                 betas=[FALLBACK_BETA],
                 fallbacks="default",
                 system=SYSTEM_PROMPT,
                 output_config={
-                    "effort": "low",
+                    "effort": self.effort,
                     "format": {"type": "json_schema", "schema": EXTRACTION_SCHEMA},
                 },
                 messages=[{"role": "user", "content": build_content(source_text, images)}],

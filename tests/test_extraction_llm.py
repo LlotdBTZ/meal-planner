@@ -61,6 +61,33 @@ def test_extract_parses_recorded_response_and_sends_expected_request():
     assert "thinking" not in call  # Opus 5.5 rejects disabling it; leave the default
 
 
+def test_effort_defaults_to_low_with_the_usual_limits():
+    client, messages = fake_client(json.dumps(RECORDED))
+    ClaudeExtractor("k", client=client).extract("caption")
+    [call] = messages.calls
+    assert call["output_config"]["effort"] == "low"
+    assert call["max_tokens"] == 16000
+    assert call["timeout"] == 120.0
+
+
+@pytest.mark.parametrize("effort", ["high", "xhigh", "max"])
+def test_higher_effort_gets_room_to_think(effort):
+    # More thinking needs more output tokens and more time, or the recipe is
+    # cut off ("too long") or the request times out.
+    client, messages = fake_client(json.dumps(RECORDED))
+    ClaudeExtractor("k", effort=effort, client=client).extract("caption")
+    [call] = messages.calls
+    assert call["output_config"]["effort"] == effort
+    assert call["max_tokens"] == 32000
+    assert call["timeout"] == 300.0
+
+
+def test_unknown_effort_falls_back_to_low():
+    client, messages = fake_client(json.dumps(RECORDED))
+    ClaudeExtractor("k", effort="extreme", client=client).extract("caption")
+    assert messages.calls[0]["output_config"]["effort"] == "low"
+
+
 def test_empty_text_skips_the_api():
     client, messages = fake_client(json.dumps(RECORDED))
     assert ClaudeExtractor("k", client=client).extract("   ").found_recipe is False
