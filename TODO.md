@@ -2,16 +2,24 @@
 
 ## Start here next time
 
-- **Current state (2026-12-01):** v0.21.0 is tagged (on #122's commit `5d7e129`) and
-  released; the Pi auto-deploys it (at tagging time `/health` still said 0.20.1, so
-  confirm it now says 0.21.0). v0.21.0 (#121) reads videos in this order, cheapest
+- **Current state (2026-12-01):** v0.21.0 is tagged (on #122's commit `5d7e129`),
+  released, and running on the Pi (`/health` reports 0.21.0; deployed by hand with
+  `sudo deploy/update.sh --auto`, since the timer had checked just before the tag was
+  pushed; plain `update.sh` doesn't fetch). `ffmpeg` is installed on the Pi. The Pi now
+  uses **Claude Sonnet 5.5** (`CLAUDE_MODEL=claude-sonnet-5-5` in
+  `/etc/meal-planner/.env`, owner's choice 2026-12-01; verified with the app's own
+  `get_settings()`). It costs half as much as Opus 5.5 ($2 / $10 per million tokens
+  against $4 / $20); the code default stays `claude-opus-5-5`, and switching back is
+  the same one-line edit plus a restart. v0.21.0 (#121) reads videos in this order, cheapest
   first: caption → speech-to-text (OpenAI, if `TRANSCRIBE_API_KEY` is set) → on-screen
   text as the backup: up to 20 keyframes taken with the system `ffmpeg`
   (`app/extraction/frames.py`) and sent to Claude as images. The backup also runs when
   transcription fails. `install.sh` and CI install `ffmpeg`, but release updates don't,
-  so the Pi needs it once (P1 below); until then the backup is skipped. The owner first
+  so an existing Pi needs it once; without it the backup is skipped. The owner first
   wanted no OpenAI, so frames came first; once an OpenAI key was set they chose speech
-  first, as it costs ~$0.006/min against ~$0.10–0.15 for 20 frames on Opus 5.5.
+  first, as it costs ~$0.006/min against ~$0.10–0.15 for 20 frames on Opus 5.5 (about
+  half that on Sonnet 5.5). A spoken-recipe video worked on the Pi on 2026-12-01 (with
+  Opus 5.5; memory peak 42 MB of 300 MB, no warnings in the log).
   The Pi's `TRANSCRIBE_API_KEY` now holds a fresh OpenAI key, which the owner checked
   with `curl` and got `200`. v0.20.1 (#117, #118) explains a refused port at startup and
   warns when `TRANSCRIBE_API_KEY` holds an Anthropic (`sk-ant-`) key. That mix-up was on
@@ -51,16 +59,17 @@ or known weakness.
 
 ## Open
 
-- [ ] **P1** On the Pi: confirm `http://meal.plans/health` reports 0.21.0, then run
-      `sudo apt-get install -y ffmpeg && sudo systemctl restart meal-planner` once.
-      Try a few real videos: one with a spoken recipe (speech-to-text; the Add page
-      shows "Listening to the video…" then "Reading the transcript…") and a few whose
-      recipe is only shown on screen with music (the frames backup: "Watching the
-      video…", then the "Read from on-screen text" warning on the review screen).
+- [ ] **P1** Try the frames backup on the Pi: a few videos whose recipe is only shown
+      on screen with music ("Watching the video…", then the "Read from on-screen text"
+      warning on the review screen). This is the first time ffmpeg runs on the Pi.
       Check the time it takes, that the app stays under `MemoryMax`
-      (`systemctl status meal-planner` shows memory), and the cost in the Claude
-      Console and OpenAI's usage page. Tune `MAX_FRAMES` / `MIN_INTERVAL_S` in
-      `app/extraction/frames.py` if needed.
+      (`systemctl status meal-planner` shows the memory peak), and the cost in the
+      Claude Console. Tune `MAX_FRAMES` / `MIN_INTERVAL_S` in
+      `app/extraction/frames.py` if needed. (The spoken-recipe check is done.)
+- [ ] **P1** Check that Sonnet 5.5 reads recipes as well as Opus did: review the first
+      few recipes it extracts (captions, transcripts and frames). If quality drops,
+      set `CLAUDE_MODEL=claude-opus-5-5` back on the Pi and restart. The Claude
+      Console usage chart should now show Sonnet 5.5 for new requests.
 - [ ] **P3** Two third-party sites say OpenAI's `whisper-1` (the default
       `TRANSCRIBE_MODEL`) and `gpt-4o-mini-transcribe` shut down on 2027-02-26. Not
       confirmed on OpenAI's own pages. Check OpenAI's deprecations page before then
