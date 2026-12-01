@@ -495,7 +495,10 @@ an address or spend Claude credits without the user's say.
 
 ### 6.9 Running on the Pi
 
-- Port **8080** (Pi-hole uses 80).
+- Port **8080** by default (Pi-hole uses 80). Optionally port **80**, for an
+  address without a port (e.g. `http://meal.plans/`), after moving Pi-hole's
+  admin page to another port. The service holds only `CAP_NET_BIND_SERVICE`
+  so it can bind 80 while running as its own unprivileged user.
 - Config in a `.env` file on the Pi (not committed): `APP_PASSWORD`,
   `SESSION_SECRET`, `ANTHROPIC_API_KEY`, transcription API key,
   `YTDLP_COOKIES` (optional), `DATA_DIR`.
