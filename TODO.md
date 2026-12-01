@@ -51,9 +51,6 @@ or known weakness.
       Origin/`Sec-Fetch-Site` check if the app is ever reachable from outside.
 - [ ] **P3** Week starts on Monday. If Sunday-first is wanted, change the `DAYS` order
       and remap the stored 0–6 values with a new migration. This was a follow-up in #77.
-- [ ] **P3** `debt` The Add page's poll limits (30 errors in a row, 600 checks) are
-      written in both `app/static/app.js` and `tests/js/add.test.mjs`, because the
-      harness can't read `const`s from app.js. Change both together.
 - [ ] **P3** `fetch_page` doesn't refuse home-network or loopback addresses. Since v0.17.1
       only the user can start a fetch, so this was left out on purpose (see
       `docs/DECISIONS.md`, 2026-11-29 code-review fixes). Revisit if the app is ever

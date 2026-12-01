@@ -96,6 +96,16 @@ export class FakeElement {
   }
 }
 
+/**
+ * A top-level `const` from app.js, e.g. appConst("MAX_POLLS"), so tests use the real
+ * value instead of a copy. They aren't sandbox properties like functions are, but later
+ * code run in the same context can see them.
+ */
+export function appConst(name) {
+  if (!/^[A-Z][A-Z0-9_]*$/.test(name)) throw new Error(`not a constant name: ${name}`);
+  return vm.runInContext(name, loadApp().app);
+}
+
 /** A MediaQueryList stand-in; call `.set(true)` to change it and notify listeners. */
 export function fakeMedia(matches) {
   const listeners = [];

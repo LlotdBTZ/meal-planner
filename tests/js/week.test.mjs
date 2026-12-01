@@ -5,10 +5,11 @@
 // these fetch() posts with 204, so nothing else counts as saved.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { FakeElement, loadApp } from "./harness.mjs";
+import { FakeElement, appConst, loadApp } from "./harness.mjs";
 
 const SAVED = { ok: true, status: 204, redirected: false, url: "http://meals/week/check" };
 const LOGGED_OUT = { ok: true, status: 200, redirected: true, url: "http://meals/login?next=%2Fweek%2Fcheck" };
+const SAVE_TIMEOUT_MS = appConst("SAVE_TIMEOUT_MS"); // how long a save waits for the Pi
 
 /** A fetch whose answer the test controls; `sent` records each request body. */
 function controlledFetch() {
@@ -77,14 +78,14 @@ for (const [name, outcome] of [
 
 // Bug: with Wi-Fi off the iPhone uses mobile data, where the Pi's LAN address never
 // answers; the request just hung, so the tick stayed on with no message.
-test("when the Pi doesn't answer within 8 seconds, the tick is undone and a message says so", async () => {
+test("when the Pi doesn't answer in time, the tick is undone and a message says so", async () => {
   const { fetch } = controlledFetch(); // never answers
   const { tick, button, toast, flush, timers, fireTimers } = weekPage(fetch);
   tick();
   await flush();
   assert.equal(button.getAttribute("aria-checked"), "true", "shown straight away");
-  assert.ok(timers.some((t) => t.ms === 8000 && !t.cleared), "a time limit is set");
-  fireTimers(8000);
+  assert.ok(timers.some((t) => t.ms === SAVE_TIMEOUT_MS && !t.cleared), "a time limit is set");
+  fireTimers(SAVE_TIMEOUT_MS);
   await flush();
   await flush();
   assert.equal(button.getAttribute("aria-checked"), "false");
@@ -98,7 +99,7 @@ test("a save that's answered in time cancels its time limit", async () => {
   await flush();
   calls[0].resolve(SAVED);
   await flush();
-  const limits = timers.filter((t) => t.ms === 8000);
+  const limits = timers.filter((t) => t.ms === SAVE_TIMEOUT_MS);
   assert.equal(limits.length, 1);
   assert.equal(limits[0].cleared, true);
   assert.equal(button.getAttribute("aria-checked"), "true");

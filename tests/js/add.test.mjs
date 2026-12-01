@@ -1,7 +1,7 @@
 // Add page: the "what is this" label and the Paste button (design 6.2.1).
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { FakeElement, loadApp } from "./harness.mjs";
+import { FakeElement, appConst, loadApp } from "./harness.mjs";
 
 // What the server renders into data-link-kinds (app/routes/pages.py LINK_LABELS +
 // app/extraction/platforms.py). test_pages.py checks the server side of this.
@@ -169,8 +169,10 @@ async function startJob(page) {
   await page.form.dispatch("submit");
   await page.flush();
 }
+const POLL_INTERVAL_MS = appConst("POLL_INTERVAL_MS");
+
 async function nextPoll(page) {
-  page.fireTimers(1000); // the poller waits a second between checks
+  page.fireTimers(POLL_INTERVAL_MS); // the poller waits this long between checks
   await page.flush();
   await page.flush();
 }
@@ -247,10 +249,10 @@ test("trying again starts a fresh list", async () => {
 
 // Bug: the poller only stopped on done, failed or 401, so a lost job (404) or a
 // broken server (5xx with an HTML body) kept the page on "Starting…" forever.
-// Mirror initAdd() in app.js: errors in a row it puts up with, and the most checks
-// (about ten minutes at one a second) before it gives up.
-const MAX_POLL_ERRORS = 30;
-const MAX_POLLS = 600;
+// The limits come from app.js itself: errors in a row it puts up with, and the most
+// checks (about ten minutes at one a second) before it gives up.
+const MAX_POLL_ERRORS = appConst("MAX_POLL_ERRORS");
+const MAX_POLLS = appConst("MAX_POLLS");
 
 function brokenServer(answers) {
   // POST starts job 7; each GET answers with the next response (the last one repeats)
