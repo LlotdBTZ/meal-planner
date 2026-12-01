@@ -6,7 +6,15 @@ const FETCH_HEADERS = { "X-Requested-With": "fetch" };
 
 // A save that gets no answer within this long has failed. Off the home Wi-Fi (on mobile
 // data) the Pi's LAN address never answers, and the request would otherwise hang.
+// (Tests read this and the polling limits below with tests/js/harness.mjs appConst.)
 const SAVE_TIMEOUT_MS = 8000;
+
+// The Add page checks on its extraction job every POLL_INTERVAL_MS. Dropped Wi-Fi or a
+// server error is retried, but not forever: after MAX_POLL_ERRORS in a row, or MAX_POLLS
+// checks in all, it gives up and says so.
+const POLL_INTERVAL_MS = 1000;
+const MAX_POLL_ERRORS = 30;
+const MAX_POLLS = 600; // about ten minutes; a long video takes two or three
 
 // The server answers these fetch() posts with 204 once saved. Anything else is a
 // failure, including no answer in time, and a 200 that came from being redirected to
@@ -471,16 +479,13 @@ function initAdd() {
     button.textContent = "Try again";
   }
 
-  // Checks once a second. Dropped Wi-Fi or a server error is retried, but not forever:
-  // after MAX_POLL_ERRORS in a row, or MAX_POLLS checks in all, it gives up and says so.
-  const MAX_POLL_ERRORS = 30;
-  const MAX_POLLS = 600; // about ten minutes; a long video takes two or three
+  // polling limits: POLL_INTERVAL_MS, MAX_POLL_ERRORS, MAX_POLLS (top of this file)
   const TOO_LONG = "This is taking too long. Try again, or paste the recipe text instead.";
 
   async function poll(id) {
     let errors = 0;
     for (let polls = 1; ; polls += 1) {
-      await new Promise((r) => setTimeout(r, 1000));
+      await new Promise((r) => setTimeout(r, POLL_INTERVAL_MS));
       let job;
       try {
         const resp = await fetch(`/api/jobs/${id}`, { headers: FETCH_HEADERS });
