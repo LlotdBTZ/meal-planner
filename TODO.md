@@ -2,26 +2,28 @@
 
 ## Start here next time
 
-- **Current state (2026-11-30):** v0.18.2 is tagged (on #106's commit `94b65a2`),
-  released, and running on the Pi (`/health` reports 0.18.2; database at migration 3).
-  v0.18.0 (#95) bullets each item in the copied/shared list with "- " and puts a blank
-  line between sections (design 6.6). v0.18.1 changes nothing visible: the Copy/Share
-  text is built only in `app.js` now (#99, `app/listtext.py` removed), and the JS tests
-  read the timing limits from `app.js` (#100, `appConst()` in `tests/js/harness.mjs`).
-  v0.18.2 adds the **Select all** button to the box shown when copying fails (#105,
-  design 6.6; the box is now capped at 6 rows), and workflow `concurrency` settings
-  (#104, which also cleared all zizmor pedantic findings). `main` is green: 434 pytest
-  (98% coverage), 105 JS tests, ruff, mypy (`disallow_untyped_defs`), shellcheck, CI,
-  CodeQL, pip-audit, gitleaks, zizmor. Both whole-repo code reviews are fully fixed,
-  across v0.17.1–v0.17.5 (#81, #83, #86, #89, #92). Every design-doc feature is built
-  except reordering ingredient rows, which the doc marks optional (6.1.2).
+- **Current state (2026-11-30):** v0.19.0 is tagged (on #110's commit `a34bc0d`) and
+  released; the Pi should have auto-deployed it, but that isn't confirmed yet (P1 below).
+  Database still at migration 3. v0.19.0 makes login optional (#108): with
+  `APP_PASSWORD` empty every page opens without a password, `/login` goes home, and
+  startup logs a "login is OFF" warning. It also refuses POSTs from other websites
+  (#109, `app/csrf.py`): `Sec-Fetch-Site` must be `same-origin` or `none`, else `Origin`
+  must match the host; requests with neither header pass. That replaces the `SameSite`
+  cookie as CSRF protection (design 6.8). Earlier, v0.18.x bulleted the copied list
+  (#95), built its text only in `app.js` (#99, #100) and added **Select all** to the
+  copy fallback box (#105). `main` is green: 434 pytest (98% coverage), 105 JS tests,
+  ruff, mypy (`disallow_untyped_defs`), shellcheck, CI, CodeQL, pip-audit, gitleaks,
+  zizmor. Both whole-repo code reviews are fully fixed, across v0.17.1–v0.17.5 (#81,
+  #83, #86, #89, #92). Every design-doc feature is built except reordering ingredient
+  rows, which the doc marks optional (6.1.2).
 - **Pre-deploy backups:** since v0.17.3, `update.sh` keeps
   `backups/meal-planner-before-<tag>-<time>.db` (newest 3). v0.17.3–v0.17.5 were deployed
   by hand; v0.18.0 was the first release the auto-deploy timer installed by itself, and
   it made its `meal-planner-before-v0.18.0-…` copy, so the timer's path works on the Pi.
-- **Next task:** the iPhone checks (P1 below), the Shortcut one first since v0.17.1
-  changed when the Add page starts on its own. Then pick the next feature from the
-  design doc with the owner, or the remaining P3 items.
+- **Next task:** confirm v0.19.0 is running and nothing the app posts is blocked, then
+  turn login off (first P1 below). Then the other iPhone checks, the Shortcut one first.
+  Then pick the next feature from the design doc with the owner, or the remaining P3
+  items.
 - **Blockers:** none.
 
 Priority: **P1** do next · **P2** soon · **P3** when convenient. `debt` marks a shortcut
@@ -29,6 +31,13 @@ or known weakness.
 
 ## Open
 
+- [ ] **P1** Confirm the Pi runs v0.19.0 (`/health`; else `journalctl -u
+      meal-planner-autodeploy -n 20`). Then, still logged in, on the iPhone: save a
+      recipe, plan a meal, remove one and Undo, tick and copy the list. None may say
+      "This change came from another website" (Safari should send `Sec-Fetch-Site:
+      same-origin`). Only then set `APP_PASSWORD=` (empty) in `/etc/meal-planner/.env`,
+      restart, and check `journalctl -u meal-planner` shows "login is OFF". Don't empty it
+      before 0.19.0 is confirmed: a rollback to 0.18.2 with no password locks everyone out.
 - [ ] **P1** Check on an iPhone (iOS 18.2 or later): opening a recipe from Recipes or This
       week makes its photo glide into place, Back reverses it, and nothing animates with
       Settings → Accessibility → Motion → Reduce Motion on. This was the unticked item in #74.
@@ -51,8 +60,8 @@ or known weakness.
       the page gets slow.
 - [ ] **P3** `debt` No security headers (`Content-Security-Policy`,
       `X-Content-Type-Options`, `Referrer-Policy`, `frame-ancestors`). This predates
-      tonight's work. Risk is low because the app is LAN-only and needs a login. A CSP
-      would need `style-src 'unsafe-inline'` because of the inline
+      tonight's work. Risk is low because the app is LAN-only (login is optional since
+      v0.19.0). A CSP would need `style-src 'unsafe-inline'` because of the inline
       `view-transition-name` styles from #74, or those names would have to move into
       CSS. The owner decided on 2026-11-29 to keep this low priority while the app is
       LAN-only.
