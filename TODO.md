@@ -2,17 +2,28 @@
 
 ## Start here next time
 
-- **Current state (2026-12-01):** v0.23.0 is tagged (on #136's commit `7630e94`),
-  released, and running on the Pi (`/health` reports 0.23.0; deployed straight away
-  at 15:27 with `sudo deploy/update.sh --auto` over SSH, which kept
-  `meal-planner-before-v0.23.0-…`; plain `update.sh` doesn't fetch, so it misses a
-  just-pushed tag). v0.23.0 (#135) makes **effort** a setting: `CLAUDE_EFFORT` in
+- **Current state (2026-12-01):** v0.23.1 is tagged (on #139's commit `a6f26e3`),
+  released, and running on the Pi (`/health` reports 0.23.1; installed by the
+  auto-deploy timer at 15:53, which kept `meal-planner-before-v0.23.1-…`. A forced
+  deploy over SSH failed first because `sudo` wanted a password; when it does, wait
+  for the timer or run `sudo deploy/update.sh --auto` on the Pi. Plain `update.sh`
+  doesn't fetch, so it misses a just-pushed tag). v0.23.1 (#138) fixes findings from
+  a code review of the day's work (#118–#137): at `high` and above each Claude request
+  gets **one 180 s try** (`max_retries=0`; was 300 s with 2 SDK retries, up to ~15
+  min per call), so a job's Claude time stays under ~9 minutes, and the Add page
+  waits ~15 minutes (`MAX_POLLS` 900, was 600). A timeout now says Claude took too
+  long (not "check the Pi's internet"); running out of `max_tokens` at high effort
+  says Claude ran out of room while thinking; both suggest a lower `CLAUDE_EFFORT`. A
+  failed transcription is now named when the on-screen text then fails or finds
+  nothing. Trade-off: at `high`+ a one-off 429 or 5xx isn't retried either.
+  v0.23.0 (#135) made **effort** a setting: `CLAUDE_EFFORT` in
   `.env` (`low`/`medium`/`high`/`xhigh`/`max`, default `low`, case-insensitive; an
   unknown value falls back to `low` with a startup warning). At `high` and above each
-  Claude request gets `max_tokens` 32,000 (not 16,000) and a 300 s timeout (not 120 s),
-  because thinking counts toward `max_tokens`. **The Pi runs Haiku 5.5 at `max`**
-  (owner's choice; `CLAUDE_EFFORT=max` in `/etc/meal-planner/.env`, verified with the
-  app's own `get_settings()` after the deploy; no warnings). v0.22.0 (#128) reads a TikTok **photo post** whose caption
+  Claude request gets `max_tokens` 32,000 (not 16,000), because thinking counts toward
+  `max_tokens`. **The Pi runs Haiku 5.5 at `max`** (owner's choice;
+  `CLAUDE_EFFORT=max` in `/etc/meal-planner/.env`; verified on v0.23.1 with the app's
+  own settings and `ClaudeExtractor`: max, 32,000 tokens, 180 s, 0 retries; no
+  warnings). v0.22.0 (#128) reads a TikTok **photo post** whose caption
   has no recipe from its slideshow photos: the `/video/` page's embedded data
   (`__UNIVERSAL_DATA_FOR_REHYDRATION__` → `imagePost.images`) lists them; up to 20 are
   downloaded (https, TikTok image servers only, 10 MB cap, **no redirects**: a
@@ -72,7 +83,7 @@
   must match the host; requests with neither header pass. That replaces the `SameSite`
   cookie as CSRF protection (design 6.8). Earlier, v0.18.x bulleted the copied list
   (#95), built its text only in `app.js` (#99, #100) and added **Select all** to the
-  copy fallback box (#105). `main` is green: 545 pytest (99% coverage), 105 JS tests,
+  copy fallback box (#105). `main` is green: 555 pytest (99% coverage), 105 JS tests,
   ruff, mypy (`disallow_untyped_defs`), shellcheck, CI, CodeQL, pip-audit, gitleaks,
   zizmor. Both whole-repo code reviews are fully fixed, across v0.17.1–v0.17.5 (#81,
   #83, #86, #89, #92). Every design-doc feature is built except reordering ingredient
@@ -137,7 +148,7 @@ or known weakness.
       Compare with Haiku at `low` (job 47: Chicken Fried Rice, 15 ingredients, 32 s,
       from the transcript; good) and Sonnet at `low` (job 39: Chicken Pot Pie, 15
       ingredients, 49 s; jobs 43–46, 17–19 s). Watch the **time per job** (max thinks
-      longest; each request may take up to 300 s) and the cost in the Claude Console
+      longest; each request gets one 180 s try) and the cost in the Claude Console
       (should show Haiku 5.5). If it's too slow or costly, step down with
       `CLAUDE_EFFORT=high` or `medium`; if quality drops, set
       `CLAUDE_MODEL=claude-sonnet-5-5` back. Either is a `.env` edit plus a restart.
