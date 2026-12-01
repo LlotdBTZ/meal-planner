@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import socket
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from importlib import metadata
@@ -108,12 +109,39 @@ def create_app(settings: Settings | None = None, runner: jobs.Runner | None = No
     return app
 
 
+# Listens on the LAN on purpose (phones connect to it); the Pi's firewall limits who can.
+LISTEN_HOST = "0.0.0.0"  # noqa: S104
+
+
+def port_problem(host: str, port: int) -> str | None:
+    """A plain-English reason the app may not listen on `port`, or None.
+
+    Only a refused permission is explained: uvicorn would log a bare "[Errno 13]" and
+    systemd would restart it every few seconds. Other bind errors (port in use) are left
+    to uvicorn, whose message already says what's wrong.
+    """
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            sock.bind((host, port))
+    except PermissionError:
+        return (
+            f"Meal Planner isn't allowed to use port {port}. Ports below 1024 need the "
+            "service file from v0.20.0 or later: on the Pi, re-run deploy/install.sh "
+            "(README, 'A simple address'), or set PORT=8080 in the .env file."
+        )
+    except OSError:
+        return None
+    return None
+
+
 def run() -> None:
     import uvicorn
 
     settings = get_settings()
-    # Listens on the LAN on purpose (phones connect to it); the Pi's firewall limits who can.
-    uvicorn.run(create_app(settings), host="0.0.0.0", port=settings.port, workers=1)  # noqa: S104
+    if problem := port_problem(LISTEN_HOST, settings.port):
+        raise SystemExit(problem)  # printed to stderr (the journal), exit status 1
+    uvicorn.run(create_app(settings), host=LISTEN_HOST, port=settings.port, workers=1)
 
 
 if __name__ == "__main__":

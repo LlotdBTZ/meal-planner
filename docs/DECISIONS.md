@@ -13,8 +13,10 @@ doc's revision notes and in PR descriptions.
 - **Alternatives:** A reverse proxy (Caddy/nginx) on 80 routing by hostname to both apps
   (one more service and ~10–30 MB RAM on a 1 GB Pi), running as root (no), or lowering
   `net.ipv4.ip_unprivileged_port_start` (opens low ports to every user on the Pi).
-- **Rationale:** No new software, and the capability is scoped to this one service. The
-  cost is that Pi-hole's admin page needs a port in its URL, and it's visited far less
+- **Rationale:** No new software, and the capability is scoped to this one service. It
+  is held whatever `PORT` is, by all code in the app's process (including yt-dlp, which
+  runs in-process) and its child processes. That's accepted: Pi-hole already holds 53 and
+  443, and code running in the app can already read its API keys. The cost is that Pi-hole's admin page needs a port in its URL, and it's visited far less
   often. CSRF checks compare `Origin` to `Host`, so they work on any port.
 
 ## 2026-11-30: Refuse cross-site POSTs by `Sec-Fetch-Site`/`Origin`
