@@ -8,8 +8,9 @@
   (#112) lets the app run on port 80: the systemd unit gains only `CAP_NET_BIND_SERVICE`,
   `PORT` still defaults to 8080 (README "A simple address", `docs/DECISIONS.md`). On the
   Pi, Pi-hole's admin page moved to `8081o,443os,…` (the nftables firewall allows 8081,
-  not 8080, from the LAN) and `meal.plans` is a Pi-hole Local DNS record. The owner checked on the iPhone that the Home Screen app and Shortcut use the new
-  address, that saving, planning, remove/Undo and copying aren't blocked by the
+  not 8080, from the LAN) and `meal.plans` is a Pi-hole Local DNS record. The owner
+  checked on the iPhone that the Home Screen app and Shortcut use the new address, that
+  saving, planning, remove/Undo and copying aren't blocked by the
   cross-site check, and that the Shortcut still starts reading straight away. v0.19.0
   makes login optional (#108): with `APP_PASSWORD` empty every page opens without a
   password, `/login` goes home, and startup logs a "login is OFF" warning. It also refuses POSTs from other websites
