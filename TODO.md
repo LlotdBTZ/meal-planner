@@ -67,12 +67,16 @@ or known weakness.
 
 ## Open
 
-- [ ] **P2** Read recipes from TikTok photo-post (slideshow) images. Captions of photo
-      posts work since v0.21.1 (#125); when the recipe is only in the photos the app
-      asks for a paste. Claude can read the photos (as frames are sent now), but the
-      app can't get them yet: yt-dlp only gives the post's music and two thumbnails,
-      and TikTok's page has no post data for the Pi. Research a reliable source of
-      the image URLs first (example: `tiktok.com/@rachelscookin/photo/7440250318731988267`).
+- [ ] **P1** After the next release, share the photo post `tiktok.com/t/ZPNQQUqbt/`
+      (chicken pot pie; recipe only in its 21 photos). Expect "Looking at the
+      photos…", "Reading the photos…", then the "Read from the post's photos" warning.
+      Check the recipe, the time (download + shrink took ~26 s in a dry run on the Pi),
+      and the cost in the Claude Console (estimate ~$0.04–0.05 on Sonnet 5.5).
+- [ ] **P3** `debt` Photo posts depend on TikTok's undocumented page data
+      (`__UNIVERSAL_DATA_FOR_REHYDRATION__` → `webapp.video-detail` → `imagePost`).
+      If TikTok changes it, photo posts fall back to "Couldn't get this photo post's
+      photos" (a warning is logged). `MAX_PHOTOS` is 20; TikTok allows up to 35, so a
+      long slideshow's last photos are skipped. Raise it if a recipe gets cut off.
 - [ ] **P1** Try real videos on the Pi, each with **no recipe in the caption** (or the
       caption pass ends it): one with a spoken recipe ("Listening to the video…", then
       "Reading the transcript…") and a few whose recipe is only shown on screen with

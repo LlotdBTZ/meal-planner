@@ -98,3 +98,63 @@ def test_real_ffmpeg_extracts_frames(tmp_path):
     )
     paths = FfmpegFrames(ffmpeg).extract_frames(video, tmp_path / "f", duration=6)
     assert 2 <= len(paths) <= 4 and all(p.stat().st_size > 0 for p in paths)
+
+
+class PerImageRun:
+    """subprocess.run stand-in for shrink_images: fails for inputs named in `bad`."""
+
+    def __init__(self, bad=()):
+        self.bad, self.calls = set(bad), []
+
+    def __call__(self, cmd, **kwargs):
+        self.calls.append((cmd, kwargs))
+        source = cmd[cmd.index("-i") + 1]
+        if any(source.endswith(b) for b in self.bad):
+            raise subprocess.CalledProcessError(1, "ffmpeg")
+        with open(cmd[-1], "wb") as fh:
+            fh.write(b"small")
+        return subprocess.CompletedProcess(cmd, 0)
+
+
+def test_shrink_images_scales_each_photo_to_frame_width(tmp_path):
+    photos = [tmp_path / "photo-001.jpg", tmp_path / "photo-002.jpg"]
+    for p in photos:
+        p.write_bytes(b"big")
+    run = PerImageRun()
+    out = FfmpegFrames("/usr/bin/ffmpeg", run=run).shrink_images(photos, tmp_path / "small")
+    assert [p.name for p in out] == ["photo-001.jpg", "photo-002.jpg"]
+    assert all(p.parent == tmp_path / "small" and p.read_bytes() == b"small" for p in out)
+    cmd, kwargs = run.calls[0]
+    assert cmd[0] == "/usr/bin/ffmpeg" and "-nostdin" in cmd
+    assert f"scale='min({frames.FRAME_WIDTH},iw)':-2" in cmd[cmd.index("-vf") + 1]
+    assert kwargs["check"] is True and kwargs["timeout"] > 0 and "shell" not in kwargs
+
+
+def test_shrink_images_skips_a_bad_photo(tmp_path):
+    photos = [tmp_path / "photo-001.jpg", tmp_path / "photo-002.jpg"]
+    for p in photos:
+        p.write_bytes(b"x")
+    run = PerImageRun(bad=["photo-001.jpg"])
+    out = FfmpegFrames("ffmpeg", run=run).shrink_images(photos, tmp_path / "small")
+    assert [p.name for p in out] == ["photo-002.jpg"]
+
+
+def test_shrink_images_with_no_usable_photo_is_an_error(tmp_path):
+    photo = tmp_path / "photo-001.jpg"
+    photo.write_bytes(b"x")
+    run = PerImageRun(bad=["photo-001.jpg"])
+    with pytest.raises(ExtractionError, match="Couldn't read the photos"):
+        FfmpegFrames("ffmpeg", run=run).shrink_images([photo], tmp_path / "small")
+
+
+@pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="ffmpeg not installed")
+def test_real_ffmpeg_shrinks_a_photo(tmp_path):
+    ffmpeg = shutil.which("ffmpeg")
+    big = tmp_path / "photo-001.jpg"
+    subprocess.run(  # noqa: S603 - test-only, fixed arguments
+        [ffmpeg, "-loglevel", "error", "-f", "lavfi", "-i", "testsrc=size=2160x2880"]
+        + ["-frames:v", "1", str(big)],
+        check=True,
+    )
+    [small] = FfmpegFrames(ffmpeg).shrink_images([big], tmp_path / "small")
+    assert 0 < small.stat().st_size < big.stat().st_size

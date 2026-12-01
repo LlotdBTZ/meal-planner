@@ -5,6 +5,28 @@ Significant design and architecture decisions, newest first. The design doc
 this log says *why* it was built that way. Earlier decisions are recorded in the design
 doc's revision notes and in PR descriptions.
 
+## 2026-12-01: Read TikTok photo posts from the image list in TikTok's own page
+
+- **Decision:** For a photo post (slideshow) whose caption has no recipe, load the
+  post's `/video/` page as a desktop browser would, read the image list from its
+  embedded data (`__UNIVERSAL_DATA_FOR_REHYDRATION__` → `webapp.video-detail` →
+  `itemStruct.imagePost.images`), download up to 20 photos, shrink them with ffmpeg and
+  send them to Claude, like video frames.
+- **Alternatives:** Wait for yt-dlp to support photos (it has no photo-post code at
+  all). Third-party TikTok download sites or APIs, which would send the owner's links
+  to an unknown service and break often. The `/photo/` page, which carries no post data
+  for the Pi. Sending full-size photos (~2 MB each, ~40 MB a post, too big for one
+  request).
+- **Rationale:** It uses only TikTok itself and tools already on the Pi, and was
+  verified on the Pi with a real post: 20 photos in ~8 s, shrunk in ~18 s, ffmpeg's
+  peak 68 MB. The page data isn't a public interface; yt-dlp relies on the same data
+  for videos, and if it changes the app says it couldn't get the photos. The page is
+  internet data, so photos are only downloaded over https from TikTok's own image
+  servers (`*.tiktokcdn.com`, `-us`, `-eu`), capped at 10 MB each, with redirects
+  turned off for the page and the photos (a redirect counts as a failure; raised by
+  a security review), so a tampered page can't point the Pi elsewhere. About 900 input tokens per shrunk photo, roughly
+  $0.04–0.05 a post on Sonnet 5.5.
+
 ## 2026-12-01: Read on-screen text from video frames with Claude, using system ffmpeg
 
 - **Decision:** As a backup, when neither a video's caption nor its spoken audio has a

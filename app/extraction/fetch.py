@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
+import json
 import logging
+import re
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
-from urllib.parse import urljoin
+from urllib.parse import urljoin, urlparse
 
 import httpx2
 import yt_dlp
@@ -31,6 +33,21 @@ log = logging.getLogger(__name__)
 MAX_THUMBNAIL_BYTES = 5 * 1024 * 1024
 MAX_VIDEO_BYTES = 100 * 1024 * 1024  # recipe clips at 720p are far smaller
 MAX_SHORT_LINK_HOPS = 3
+MAX_PHOTOS = 20  # like video frames: ~900 input tokens each once shrunk
+MAX_PHOTO_BYTES = 10 * 1024 * 1024  # TikTok's are ~2 MB at 2160x2880
+MAX_PAGE_BYTES = 5 * 1024 * 1024
+# Only TikTok's own image servers: the page is internet data and must not be able to
+# point the Pi anywhere else.
+TIKTOK_IMAGE_HOST_SUFFIXES = (".tiktokcdn.com", ".tiktokcdn-us.com", ".tiktokcdn-eu.com")
+# TikTok's post page carries its data (incl. a slideshow's images) only for a desktop
+# browser; the mobile page doesn't.
+DESKTOP_UA = (
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/131.0 Safari/537.36"
+)
+_PAGE_DATA = re.compile(
+    r'<script id="__UNIVERSAL_DATA_FOR_REHYDRATION__"[^>]*>(.*?)</script>', re.DOTALL
+)
 # TikTok answers short links with the post's address only for browser-like clients.
 BROWSER_UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15"
 _IMAGE_EXTENSIONS = {"image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp"}
@@ -65,6 +82,14 @@ def friendly_download_error(err: Exception) -> ExtractionError:
     if any(w in msg for w in ("404", "not found", "unavailable", "removed")):
         return ExtractionError("That post couldn't be found. It may have been removed.")
     return ExtractionError("Couldn't fetch that post. Try again, or paste the caption instead.")
+
+
+def _is_tiktok_image(url: object) -> bool:
+    if not isinstance(url, str):
+        return False
+    parsed = urlparse(url)
+    host = (parsed.hostname or "").lower()
+    return parsed.scheme == "https" and host.endswith(TIKTOK_IMAGE_HOST_SUFFIXES)
 
 
 YdlFactory = Callable[[dict[str, Any]], Any]
@@ -115,6 +140,68 @@ class PostFetcher:
                 return None
             target = urljoin(target, location)
         return tiktok_photo_as_video(target)
+
+    def download_photo_post_images(self, url: str, dest_dir: Path) -> list[Path]:
+        """Download a TikTok photo post's slideshow, in order, from its /video/ page.
+
+        yt-dlp ignores photos, but the page embeds the post's data, including each
+        image's addresses. Returns [] on any problem (no data, a changed page layout,
+        no network), so the caller can say the photos couldn't be read.
+        """
+        image_urls = self._photo_post_image_urls(url)
+        dest_dir.mkdir(parents=True, exist_ok=True)
+        paths: list[Path] = []
+        for candidates in image_urls[:MAX_PHOTOS]:
+            body = self._download_photo(candidates)
+            if body is None:
+                continue
+            path = dest_dir / f"photo-{len(paths) + 1:03d}.jpg"
+            path.write_bytes(body)
+            paths.append(path)
+        return paths
+
+    def _photo_post_image_urls(self, url: str) -> list[list[str]]:
+        """Each slideshow image's candidate addresses, from the post page's data."""
+        try:
+            # No redirects: they'd lead outside the address we checked (any 3xx fails).
+            with self.http.stream(
+                "GET", url, headers={"User-Agent": DESKTOP_UA}, follow_redirects=False
+            ) as resp:
+                if resp.status_code != 200:
+                    return []
+                body = read_capped(resp, MAX_PAGE_BYTES)
+        except httpx2.HTTPError:
+            log.warning("Couldn't load the photo post page %s", url, exc_info=True)
+            return []
+        match = _PAGE_DATA.search(body.decode("utf-8", errors="replace")) if body else None
+        if not match:
+            return []
+        try:
+            data = json.loads(match.group(1))
+            item = data["__DEFAULT_SCOPE__"]["webapp.video-detail"]["itemInfo"]["itemStruct"]
+            images = item["imagePost"]["images"]
+            return [list(image["imageURL"]["urlList"]) for image in images]
+        except (ValueError, KeyError, TypeError):
+            log.warning("The photo post page %s had no readable photo list", url)
+            return []
+
+    def _download_photo(self, candidates: list[str]) -> bytes | None:
+        """The first of an image's addresses that is a TikTok image server and works."""
+        for image_url in candidates:
+            if not _is_tiktok_image(image_url):
+                continue
+            try:
+                # No redirects: the allowlist check applies to this exact address only.
+                with self.http.stream("GET", image_url, follow_redirects=False) as resp:
+                    content_type = resp.headers.get("content-type", "").split(";")[0].strip()
+                    if resp.status_code != 200 or not content_type.startswith("image/"):
+                        continue
+                    body = read_capped(resp, MAX_PHOTO_BYTES)
+            except httpx2.HTTPError:
+                continue
+            if body:
+                return body
+        return None
 
     def get_metadata(self, url: str) -> PostMetadata:
         try:

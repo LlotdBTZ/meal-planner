@@ -5,6 +5,13 @@ All notable changes to this project are noted here. Versions follow
 
 ## [Unreleased]
 
+### Added
+
+- TikTok photo posts (slideshows) whose caption has no recipe are now read from their
+  photos: the app downloads up to 20 of them from TikTok, shrinks them with `ffmpeg`,
+  and Claude reads the recipe from the text on them. The recipe comes with a reminder
+  to check the amounts. This needs `ffmpeg` on the Pi (installed since v0.21.0).
+
 ## [0.21.1] - 2026-12-01
 
 ### Fixed

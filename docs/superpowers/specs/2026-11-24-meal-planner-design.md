@@ -23,6 +23,9 @@ Revised 2026-12-01 (requested by owner 2026-12-01): when neither the caption
 nor the spoken audio has a recipe, Claude reads on-screen text from still
 frames of the video, taken with ffmpeg, as a backup. Speech-to-text is now
 optional (5, 6.2).
+Revised 2026-12-01 (requested by owner 2026-12-01): a TikTok photo post whose
+caption has no recipe is read from its slideshow photos, sent to Claude as
+images (6.2).
 
 ## 1. Intent
 
@@ -271,9 +274,15 @@ but it was never built; it can follow later if it's missed.
    `/@user/photo/<id>`, often behind a `tiktok.com/t/…` or `vm.tiktok.com`
    short link) is read through its `/@user/video/<id>` link, because yt-dlp
    can't open photo links; short links are resolved by reading their redirect.
-   If its caption has no recipe, say the recipe is probably in the photos and
-   skip steps 4 and 4a: its only audio is background music and it has no
-   video. Reading the photos themselves isn't built yet.
+   If its caption has no recipe, skip steps 4 and 4a (its only audio is
+   background music and it has no video) and read its photos instead: the
+   `/video/` page embeds the post's data, including each slideshow image's
+   addresses (yt-dlp ignores them). Download up to 20, only from TikTok's own
+   image servers (https, `*.tiktokcdn*.com`) and at most 10 MB each; shrink
+   them to 720 px wide with ffmpeg (full size is ~2 MB each); and send them
+   with the caption to Claude in one request, like video frames. A recipe found
+   this way gets a warning to check the amounts. Delete the photos afterwards.
+   Without ffmpeg, or if the page has no photo list, ask for a paste.
 3. **Caption pass:** send the caption to Claude with a structured-output
    request (schema in 6.4). Claude also reports whether the caption actually
    contained an ingredient list.

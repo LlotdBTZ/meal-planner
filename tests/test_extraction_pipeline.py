@@ -27,6 +27,8 @@ class FakeFetcher:
         )
         self.error = error
         self.photo_video_url = None  # what photo_post_as_video returns
+        self.photo_count = 3  # photos download_photo_post_images finds
+        self.photo_dirs = []
         self.urls = []
         self.audio_dirs = []
         self.video_dirs = []
@@ -34,6 +36,14 @@ class FakeFetcher:
 
     def photo_post_as_video(self, url):
         return self.photo_video_url
+
+    def download_photo_post_images(self, url, dest_dir):
+        self.photo_dirs.append(dest_dir)
+        dest_dir.mkdir(parents=True, exist_ok=True)
+        paths = [dest_dir / f"photo-{i:03d}.jpg" for i in range(1, self.photo_count + 1)]
+        for path in paths:
+            path.write_bytes(b"big")
+        return paths
 
     def get_metadata(self, url):
         self.urls.append(url)
@@ -60,7 +70,17 @@ class FakeFetcher:
 
 class FakeFrames:
     def __init__(self, count=2, error=None):
-        self.count, self.error, self.calls = count, error, []
+        self.count, self.error, self.calls, self.shrunk = count, error, [], []
+
+    def shrink_images(self, paths, out_dir):
+        out_dir.mkdir(parents=True, exist_ok=True)
+        out = []
+        for path in paths:
+            assert path.is_file()
+            (out_dir / path.name).write_bytes(b"small")
+            out.append(out_dir / path.name)
+        self.shrunk.append(out)
+        return out
 
     def extract_frames(self, video, out_dir, duration):
         self.calls.append((video, duration))
@@ -385,12 +405,49 @@ def test_photo_post_is_fetched_as_its_video_link(tmp_path):
     assert draft.source_url == PHOTO_SHORT  # the link the user shared is kept
 
 
-def test_photo_post_without_recipe_in_caption_says_so_and_skips_audio_and_frames(tmp_path):
-    # Its only audio is background music and it has no video: transcribing or
-    # framing it would cost money and can't find a recipe in the photos.
-    fetcher, tr, fr = FakeFetcher(caption="so good"), FakeTranscriber(), FakeFrames()
+def test_photo_post_recipe_is_read_from_its_photos(tmp_path):
+    fetcher, tr, fr = FakeFetcher(caption="my fav pot pie"), FakeTranscriber(), FakeFrames()
+    fetcher.photo_video_url = PHOTO_AS_VIDEO
+    ex = FakeExtractor(RecipeDraft(found_recipe=False), FOUND)
+    stages = []
+    draft = make(tmp_path, ex, fetcher, tr, frames=fr).run(PHOTO_SHORT, stages.append)
+    assert draft.found_recipe and draft.source_url == PHOTO_SHORT
+    assert ex.inputs[1] == (
+        "Caption:\nmy fav pot pie\n\nThe images are the post's photos, in order."
+    )
+    assert [p.name for p in ex.images[1]] == ["photo-001.jpg", "photo-002.jpg", "photo-003.jpg"]
+    assert all(p.parent.name == "small" for p in ex.images[1])  # the shrunk copies
+    assert any("photos" in w and "Check the amounts" in w for w in draft.warnings)
+    assert stages[-2:] == ["Looking at the photos…", "Reading the photos…"]
+    # Its only audio is background music and it has no video to take frames from.
+    assert tr.paths == [] and fr.calls == []
+    assert not fetcher.photo_dirs[0].exists()  # photos deleted afterwards
+
+
+def test_photo_post_with_no_recipe_in_caption_or_photos(tmp_path):
+    fetcher = FakeFetcher(caption="so good")
+    fetcher.photo_video_url = PHOTO_AS_VIDEO
+    no = RecipeDraft(found_recipe=False)
+    with pytest.raises(ExtractionError, match="caption or photos"):
+        make(tmp_path, FakeExtractor(no, no), fetcher, frames=FakeFrames()).run(PHOTO_SHORT)
+    assert not fetcher.photo_dirs[0].exists()
+
+
+def test_photo_post_whose_photos_cannot_be_fetched(tmp_path):
+    fetcher, fr = FakeFetcher(caption="so good"), FakeFrames()
+    fetcher.photo_video_url = PHOTO_AS_VIDEO
+    fetcher.photo_count = 0
+    ex = FakeExtractor(RecipeDraft(found_recipe=False))
+    with pytest.raises(ExtractionError, match="Couldn't get this photo post's photos"):
+        make(tmp_path, ex, fetcher, frames=fr).run(PHOTO_SHORT)
+    assert len(ex.inputs) == 1 and fr.shrunk == []  # Claude isn't asked again
+
+
+def test_photo_post_without_ffmpeg_says_the_recipe_is_in_the_photos(tmp_path):
+    # Full-size photos are ~2 MB each: too big to send without shrinking them first.
+    fetcher = FakeFetcher(caption="so good")
     fetcher.photo_video_url = PHOTO_AS_VIDEO
     ex = FakeExtractor(RecipeDraft(found_recipe=False))
     with pytest.raises(ExtractionError, match="photo post.*photos"):
-        make(tmp_path, ex, fetcher, tr, frames=fr).run(PHOTO_SHORT)
-    assert tr.paths == [] and fr.calls == []
+        make(tmp_path, ex, fetcher, FakeTranscriber()).run(PHOTO_SHORT)
+    assert fetcher.photo_dirs == []
