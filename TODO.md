@@ -2,9 +2,12 @@
 
 ## Start here next time
 
-- **Current state (2026-11-30):** v0.19.0 is tagged (on #110's commit `a34bc0d`) and
-  released; the Pi should have auto-deployed it, but that isn't confirmed yet (P1 below).
-  Database still at migration 3. v0.19.0 makes login optional (#108): with
+- **Current state (2026-11-30):** v0.20.0 is tagged (on #113's commit `fcfbccf`) and
+  released; the Pi should auto-deploy it, but that isn't confirmed yet (P1 below), nor is
+  v0.19.0. Database still at migration 3. v0.20.0 (#112) lets the app run on port 80 for
+  a port-less address (`http://meal.plans/`): the systemd unit gains only
+  `CAP_NET_BIND_SERVICE`, `PORT` still defaults to 8080, and Pi-hole's admin page moves to
+  8081 (README "A simple address", `docs/DECISIONS.md`). v0.19.0 makes login optional (#108): with
   `APP_PASSWORD` empty every page opens without a password, `/login` goes home, and
   startup logs a "login is OFF" warning. It also refuses POSTs from other websites
   (#109, `app/csrf.py`): `Sec-Fetch-Site` must be `same-origin` or `none`, else `Origin`
@@ -20,8 +23,8 @@
   `backups/meal-planner-before-<tag>-<time>.db` (newest 3). v0.17.3–v0.17.5 were deployed
   by hand; v0.18.0 was the first release the auto-deploy timer installed by itself, and
   it made its `meal-planner-before-v0.18.0-…` copy, so the timer's path works on the Pi.
-- **Next task:** confirm v0.19.0 is running and nothing the app posts is blocked, then
-  turn login off (first P1 below). Then the other iPhone checks, the Shortcut one first.
+- **Next task:** confirm v0.20.0 is running, then switch to port 80 (first P1 below).
+  Then confirm nothing the app posts is blocked and turn login off (second P1). Then the other iPhone checks, the Shortcut one first.
   Then pick the next feature from the design doc with the owner, or the remaining P3
   items.
 - **Blockers:** none.
@@ -31,7 +34,15 @@ or known weakness.
 
 ## Open
 
-- [ ] **P1** Confirm the Pi runs v0.19.0 (`/health`; else `journalctl -u
+- [ ] **P1** Confirm the Pi runs v0.20.0 (`/health`). Then switch to port 80 (README "A
+      simple address"): `cd ~/meal-planner && git pull && sudo deploy/install.sh` once,
+      since auto-deploy never reinstalls systemd units; add `meal.plans` in Pi-hole's
+      Local DNS; move Pi-hole's admin page to 8081 (check the README's `pihole-FTL
+      --config webserver.port` command against the installed Pi-hole first); set
+      `PORT=80` in `/etc/meal-planner/.env` and restart; check
+      `http://meal.plans/health`. Then point the Home Screen app and the Shortcut at
+      `http://meal.plans/`.
+- [ ] **P1** Confirm the Pi runs v0.19.0 or later (`/health`; else `journalctl -u
       meal-planner-autodeploy -n 20`). Then, still logged in, on the iPhone: save a
       recipe, plan a meal, remove one and Undo, tick and copy the list. None may say
       "This change came from another website" (Safari should send `Sec-Fetch-Site:
