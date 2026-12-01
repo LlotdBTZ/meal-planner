@@ -5,6 +5,16 @@ All notable changes to this project are noted here. Versions follow
 
 ## [Unreleased]
 
+### Added
+
+- When neither a video's caption nor its spoken audio has a recipe, Claude now reads the
+  recipe from text shown in the video: the app takes up to 20 still frames with
+  `ffmpeg` and sends them with the caption. This backup needs no extra API key, also
+  runs when speech-to-text isn't set up or fails, and the recipe comes with a reminder
+  to check the amounts. Speech-to-text (`TRANSCRIBE_API_KEY`) is now optional and runs
+  first, as it costs far less. Existing installs need `ffmpeg` once:
+  `sudo apt-get install -y ffmpeg && sudo systemctl restart meal-planner`.
+
 ## [0.20.1] - 2026-12-01
 
 ### Fixed

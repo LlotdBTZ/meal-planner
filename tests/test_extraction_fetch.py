@@ -195,6 +195,34 @@ def test_download_audio_missing_file(tmp_path):
         f.download_audio("u", tmp_path)
 
 
+def test_download_video_is_small_and_reports_duration(tmp_path):
+    f = PostFetcher(ydl_factory=factory(info={**INFO, "ext": "mp4", "duration": 42.5}))
+    path, duration = f.download_video("u", tmp_path / "work")
+    assert path == tmp_path / "work" / "video.mp4" and path.is_file()
+    assert duration == 42.5
+    opts = FakeYDL.instances[-1].opts
+    assert "height<=720" in opts["format"]  # small, but text stays readable
+    assert opts["max_filesize"] > 0
+
+
+def test_download_video_duration_unknown(tmp_path):
+    f = PostFetcher(ydl_factory=factory(info={**INFO, "ext": "mp4"}))
+    assert f.download_video("u", tmp_path)[1] is None
+
+
+def test_download_video_missing_file(tmp_path):
+    # e.g. yt-dlp skipped it for being over max_filesize
+    f = PostFetcher(ydl_factory=factory(info={**INFO, "ext": "mp4"}, write_file=False))
+    with pytest.raises(ExtractionError, match="Couldn't download the video"):
+        f.download_video("u", tmp_path)
+
+
+def test_download_video_errors_are_friendly(tmp_path):
+    f = PostFetcher(ydl_factory=factory(error=DownloadError("Private video")))
+    with pytest.raises(ExtractionError, match="login"):
+        f.download_video("u", tmp_path)
+
+
 def http(handler):
     return httpx2.Client(transport=httpx2.MockTransport(handler))
 

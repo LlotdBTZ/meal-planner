@@ -31,7 +31,8 @@ REPO=$(dirname "$DEPLOY_DIR")
 
 echo "==> Installing system packages"
 apt-get update -qq
-apt-get install -y -qq python3 python3-venv git curl >/dev/null
+# ffmpeg: still frames from videos, to read recipes shown as on-screen text
+apt-get install -y -qq python3 python3-venv git curl ffmpeg >/dev/null
 
 python3 -c 'import sys; sys.exit(sys.version_info < (3, 11))' \
     || die "Python 3.11+ is required (found $(python3 --version))"

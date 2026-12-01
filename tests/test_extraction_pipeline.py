@@ -11,10 +11,11 @@ FOUND = RecipeDraft(found_recipe=True, name="Shrimp", ingredients=[Ingredient(it
 
 class FakeExtractor:
     def __init__(self, *results):
-        self.results, self.inputs = list(results), []
+        self.results, self.inputs, self.images = list(results), [], []
 
-    def extract(self, text):
+    def extract(self, text, images=()):
         self.inputs.append(text)
+        self.images.append(list(images))
         result = self.results.pop(0)
         return RecipeDraft.from_dict(result.to_dict())  # fresh copy
 
@@ -27,6 +28,7 @@ class FakeFetcher:
         self.error = error
         self.urls = []
         self.audio_dirs = []
+        self.video_dirs = []
         self.thumbnail_requests = []
 
     def get_metadata(self, url):
@@ -41,9 +43,31 @@ class FakeFetcher:
         path.write_bytes(b"a")
         return path
 
+    def download_video(self, url, dest_dir):
+        self.video_dirs.append(dest_dir)
+        path = dest_dir / "video.mp4"
+        path.write_bytes(b"v")
+        return path, 30.0
+
     def save_thumbnail(self, image_url, dest_dir):
         self.thumbnail_requests.append(image_url)
         return "thumb.jpg"
+
+
+class FakeFrames:
+    def __init__(self, count=2, error=None):
+        self.count, self.error, self.calls = count, error, []
+
+    def extract_frames(self, video, out_dir, duration):
+        self.calls.append((video, duration))
+        assert video.is_file()
+        if self.error:
+            raise self.error
+        out_dir.mkdir(parents=True, exist_ok=True)
+        paths = [out_dir / f"frame-{i:03d}.jpg" for i in range(1, self.count + 1)]
+        for path in paths:
+            path.write_bytes(b"jpeg")
+        return paths
 
 
 class FakeTranscriber:
@@ -61,7 +85,7 @@ class FakeTranscriber:
 TIKTOK = "https://www.tiktok.com/@chef/video/1"
 
 
-def make(tmp_path, extractor, fetcher=None, transcriber=None, http=None):
+def make(tmp_path, extractor, fetcher=None, transcriber=None, http=None, frames=None):
     return Pipeline(
         fetcher=fetcher or FakeFetcher(),
         extractor=extractor,
@@ -69,6 +93,7 @@ def make(tmp_path, extractor, fetcher=None, transcriber=None, http=None):
         thumbnails_dir=tmp_path / "thumbs",
         work_dir=tmp_path / "work",
         http=http,
+        frames=frames,
     )
 
 
@@ -154,9 +179,89 @@ def test_no_recipe_anywhere(tmp_path):
         make(tmp_path, ex, FakeFetcher(), FakeTranscriber()).run(TIKTOK)
 
 
-def test_no_transcriber_configured(tmp_path):
-    with pytest.raises(ExtractionError, match="TRANSCRIBE_API_KEY"):
+def test_nothing_set_up_to_read_the_video(tmp_path):
+    with pytest.raises(ExtractionError, match="ffmpeg.*TRANSCRIBE_API_KEY"):
         make(tmp_path, FakeExtractor(RecipeDraft(found_recipe=False))).run(TIKTOK)
+
+
+def test_on_screen_text_is_read_when_the_caption_has_no_recipe(tmp_path):
+    ex = FakeExtractor(RecipeDraft(found_recipe=False), FOUND)
+    fetcher, fr = FakeFetcher(caption="so good!! #dinner"), FakeFrames(count=2)
+    stages = []
+    draft = make(tmp_path, ex, fetcher, frames=fr).run(TIKTOK, stages.append)
+    assert draft.found_recipe and draft.thumbnail_path == "thumb.jpg"
+    assert ex.inputs[1] == (
+        "Caption:\nso good!! #dinner\n\nThe images are frames from the video, in order."
+    )
+    assert [p.name for p in ex.images[1]] == ["frame-001.jpg", "frame-002.jpg"]
+    assert fr.calls[0][1] == 30.0  # the video's length sets the frame spacing
+    assert any("on-screen text" in w for w in draft.warnings)
+    assert stages == [
+        "Fetching the post…",
+        "Reading the caption…",
+        "Watching the video…",
+        "Reading the on-screen text…",
+    ]
+    assert not fetcher.video_dirs[0].exists()  # video and frames deleted
+
+
+def test_empty_caption_goes_straight_to_frames(tmp_path):
+    ex = FakeExtractor(FOUND)
+    make(tmp_path, ex, FakeFetcher(caption=""), frames=FakeFrames()).run(TIKTOK)
+    assert len(ex.inputs) == 1 and ex.inputs[0].startswith("Caption:\n(none)")
+
+
+def test_transcript_comes_before_the_frames(tmp_path):
+    # Speech-to-text is far cheaper than ~20 images, so frames are only the backup.
+    ex = FakeExtractor(RecipeDraft(found_recipe=False), FOUND)
+    fetcher, tr, fr = FakeFetcher(), FakeTranscriber(), FakeFrames()
+    draft = make(tmp_path, ex, fetcher, tr, frames=fr).run(TIKTOK)
+    assert draft.found_recipe and len(tr.paths) == 1
+    assert fr.calls == [] and fetcher.video_dirs == []
+    assert not any("on-screen text" in w for w in draft.warnings)
+
+
+def test_frames_are_tried_when_the_transcript_has_no_recipe(tmp_path):
+    no = RecipeDraft(found_recipe=False)
+    ex = FakeExtractor(no, no, FOUND)
+    tr, fr = FakeTranscriber(), FakeFrames()
+    stages = []
+    draft = make(tmp_path, ex, FakeFetcher(), tr, frames=fr).run(TIKTOK, stages.append)
+    assert draft.found_recipe and len(tr.paths) == 1 and len(fr.calls) == 1
+    assert "Spoken in the video" in ex.inputs[1] and ex.images[1] == []
+    assert len(ex.images[2]) == 2
+    assert any("on-screen text" in w for w in draft.warnings)
+    assert stages[-4:] == [
+        "Listening to the video…",
+        "Reading the transcript…",
+        "Watching the video…",
+        "Reading the on-screen text…",
+    ]
+
+
+def test_frames_are_tried_when_transcription_fails(tmp_path, caplog):
+    # e.g. a video too long to transcribe, or OpenAI down: the frames still work.
+    ex = FakeExtractor(RecipeDraft(found_recipe=False), FOUND)
+    tr = FakeTranscriber(error=ExtractionError("This video is too long to transcribe."))
+    fetcher = FakeFetcher()
+    draft = make(tmp_path, ex, fetcher, tr, frames=FakeFrames()).run(TIKTOK)
+    assert draft.found_recipe and len(ex.images[1]) == 2
+    assert not fetcher.audio_dirs[0].exists()  # audio still cleaned up
+    assert any("too long to transcribe" in r.getMessage() for r in caplog.records)
+
+
+def test_no_recipe_in_caption_or_frames(tmp_path):
+    no = RecipeDraft(found_recipe=False)
+    with pytest.raises(ExtractionError, match="Couldn't find a recipe"):
+        make(tmp_path, FakeExtractor(no, no), frames=FakeFrames()).run(TIKTOK)
+
+
+def test_frame_error_still_cleans_up(tmp_path):
+    fetcher = FakeFetcher(caption="")
+    fr = FakeFrames(error=ExtractionError("Couldn't read the video."))
+    with pytest.raises(ExtractionError, match="Couldn't read the video"):
+        make(tmp_path, FakeExtractor(), fetcher, frames=fr).run(TIKTOK)
+    assert not fetcher.video_dirs[0].exists()
 
 
 def test_transcription_error_still_cleans_up(tmp_path):
@@ -219,13 +324,15 @@ def test_truncated_page_adds_warning(tmp_path, monkeypatch):
     assert any("very long" in w for w in draft.warnings)
 
 
-def test_build_pipeline_from_settings(tmp_path):
+def test_build_pipeline_from_settings(tmp_path, monkeypatch):
     from app.config import get_settings
+    from app.extraction import frames
     from app.extraction.pipeline import build_pipeline
 
     base = {"DATA_DIR": str(tmp_path), "ANTHROPIC_API_KEY": "sk-ant-test"}
+    monkeypatch.setattr(frames, "find_ffmpeg", lambda: None)
     p = build_pipeline(get_settings(base))
-    assert p.transcriber is None
+    assert p.transcriber is None and p.frames is None
     assert p.extractor.model == "claude-opus-5-5"
     assert p.thumbnails_dir == tmp_path / "thumbnails"
     p = build_pipeline(
@@ -233,6 +340,8 @@ def test_build_pipeline_from_settings(tmp_path):
     )
     assert p.transcriber is not None
     assert p.extractor.model == "claude-haiku-5-5"
+    monkeypatch.setattr(frames, "find_ffmpeg", lambda: "/usr/bin/ffmpeg")
+    assert build_pipeline(get_settings(base)).frames.ffmpeg == "/usr/bin/ffmpeg"
 
 
 class BrokenThumbnailFetcher(FakeFetcher):
