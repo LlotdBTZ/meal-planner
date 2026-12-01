@@ -172,7 +172,8 @@ def _login_page(request: Request, next_path: str, error: str | None, status: int
 @router.get("/login")
 def login_form(request: Request, next: str | None = None) -> Response:  # noqa: A002
     if not get_auth(request).enabled:
-        return RedirectResponse(safe_next(next), status_code=303)
+        # Only an old bookmark lands here: go home (no redirect to a user-given address).
+        return RedirectResponse("/", status_code=303)
     return _login_page(request, safe_next(next), None, 200)
 
 
@@ -187,7 +188,7 @@ def login_submit(
     client = request.client.host if request.client else "unknown"
 
     if not auth.enabled:
-        return RedirectResponse(next_path, status_code=303)
+        return RedirectResponse("/", status_code=303)
     if auth.limiter.is_blocked(client):
         return _login_page(
             request, next_path, "Too many attempts. Try again in a few minutes.", 429

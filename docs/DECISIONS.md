@@ -8,7 +8,8 @@ doc's revision notes and in PR descriptions.
 ## 2026-11-30: Login is optional; an empty `APP_PASSWORD` turns it off
 
 - **Decision:** With no `APP_PASSWORD`, `require_login` lets every request through and
-  `/login` redirects to the page asked for. With a password set, nothing changes.
+  `/login` redirects home (never to its `next=`, so there is no new redirect target).
+  With a password set, nothing changes.
 - **Alternatives:** Deleting the login code entirely (harder to bring back if the app is
   ever reachable from outside the LAN), or a separate `AUTH_DISABLED` flag (two settings
   for one choice, though it wouldn't fail open if `.env` went missing). Instead, startup

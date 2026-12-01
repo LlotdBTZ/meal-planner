@@ -121,12 +121,14 @@ def test_login_on_logs_no_warning(tmp_path, caplog):
     assert not any("login is OFF" in r.getMessage() for r in caplog.records)
 
 
-def test_login_page_redirects_when_login_is_off(tmp_path):
+@pytest.mark.parametrize("next_", ["/week", "https://evil.example/", "/\\evil.example"])
+def test_login_goes_home_when_login_is_off(tmp_path, next_):
+    # Never redirects to the given next=, so there's nothing to misuse (CodeQL #13, #14).
     client = make_client(tmp_path, APP_PASSWORD="")
-    resp = client.get("/login?next=/week")
+    resp = client.get("/login", params={"next": next_})
     assert resp.status_code == 303
-    assert resp.headers["location"] == "/week"
-    resp = login(client, "", next_="https://evil.example/")
+    assert resp.headers["location"] == "/"
+    resp = login(client, "", next_=next_)
     assert resp.status_code == 303
     assert resp.headers["location"] == "/"
 
