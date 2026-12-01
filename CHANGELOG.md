@@ -5,6 +5,8 @@ All notable changes to this project are noted here. Versions follow
 
 ## [Unreleased]
 
+## [0.23.0] - 2026-12-01
+
 ### Added
 
 - `CLAUDE_EFFORT` in `.env` sets how hard Claude thinks when reading a recipe (`low`,
@@ -459,7 +461,8 @@ First release.
 - README covering setup, the iOS share-sheet Shortcut, Instagram cookies, optional
   Tailscale HTTPS, and backup and restore.
 
-[Unreleased]: https://github.com/LlotdBTZ/meal-planner/compare/v0.22.0...HEAD
+[Unreleased]: https://github.com/LlotdBTZ/meal-planner/compare/v0.23.0...HEAD
+[0.23.0]: https://github.com/LlotdBTZ/meal-planner/compare/v0.22.0...v0.23.0
 [0.22.0]: https://github.com/LlotdBTZ/meal-planner/compare/v0.21.1...v0.22.0
 [0.21.1]: https://github.com/LlotdBTZ/meal-planner/compare/v0.21.0...v0.21.1
 [0.21.0]: https://github.com/LlotdBTZ/meal-planner/compare/v0.20.1...v0.21.0
