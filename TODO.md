@@ -10,7 +10,11 @@
   (`__UNIVERSAL_DATA_FOR_REHYDRATION__` → `imagePost.images`) lists them; up to 20 are
   downloaded (https, TikTok image servers only, 10 MB cap, **no redirects**: a
   security review found an allowlist bypass through redirects, fixed before merge),
-  shrunk to 720 px with ffmpeg and sent to Claude. v0.21.1 (#125) made photo posts
+  shrunk to 720 px with ffmpeg and sent to Claude. **Checked on the Pi:** the chicken
+  pot pie post (job 39, 2026-12-01 10:52) came back as "Chicken Pot Pie" with 15
+  ingredients matching the photos, in 49 s, with useful warnings (pea and thyme
+  amounts missing, oven temperature differs between steps). The app's memory peaked
+  at 165 MB of 300 MB (P3 below). v0.21.1 (#125) made photo posts
   open at all: short links are resolved by reading their redirect and the post is read
   as `/@user/video/<id>`. Its caption path works on the Pi (job 38: the
   comedinewithbrie_ post, 12 ingredients, on Sonnet 5.5). `ffmpeg` is installed on the Pi. The Pi now
@@ -69,11 +73,13 @@ or known weakness.
 
 ## Open
 
-- [ ] **P1** Now that v0.22.0 is deployed, share the photo post `tiktok.com/t/ZPNQQUqbt/`
-      (chicken pot pie; recipe only in its 21 photos). Expect "Looking at the
-      photos…", "Reading the photos…", then the "Read from the post's photos" warning.
-      Check the recipe, the time (download + shrink took ~26 s in a dry run on the Pi),
-      and the cost in the Claude Console (estimate ~$0.04–0.05 on Sonnet 5.5).
+- [ ] **P3** Watch the app's memory after photo posts. After the first one (job 39) it
+      peaked at 165 MB and stayed at 125 MB, against ~36 MB before, likely Python
+      keeping memory it used for the photos (base64 copies). That's under the 300 MB
+      `MemoryMax`, but if `systemctl status meal-planner` shows it climbing with each
+      photo post, encode and send the photos one at a time or cap them lower. Also note
+      the real cost per photo post from the Claude Console (estimate ~$0.04–0.05 on
+      Sonnet 5.5).
 - [ ] **P3** `debt` Photo posts depend on TikTok's undocumented page data
       (`__UNIVERSAL_DATA_FOR_REHYDRATION__` → `webapp.video-detail` → `imagePost`).
       If TikTok changes it, photo posts fall back to "Couldn't get this photo post's
