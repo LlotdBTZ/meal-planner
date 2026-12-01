@@ -5,6 +5,15 @@ All notable changes to this project are noted here. Versions follow
 
 ## [Unreleased]
 
+## [0.18.1] - 2026-11-30
+
+### Changed
+
+- Behind the scenes only; nothing looks or works differently. The text that Copy list
+  and Share list send is now put together in one place instead of two, so it can't
+  drift apart (#99), and the tests now use the app's real timing limits for the Add
+  page and for saving ticks (#100).
+
 ## [0.18.0] - 2026-11-30
 
 ### Changed
