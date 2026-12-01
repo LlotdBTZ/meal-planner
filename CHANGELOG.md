@@ -5,6 +5,8 @@ All notable changes to this project are noted here. Versions follow
 
 ## [Unreleased]
 
+## [0.21.1] - 2026-12-01
+
 ### Fixed
 
 - TikTok photo posts (slideshows) no longer fail with "That link isn't supported". The
@@ -442,7 +444,8 @@ First release.
 - README covering setup, the iOS share-sheet Shortcut, Instagram cookies, optional
   Tailscale HTTPS, and backup and restore.
 
-[Unreleased]: https://github.com/LlotdBTZ/meal-planner/compare/v0.21.0...HEAD
+[Unreleased]: https://github.com/LlotdBTZ/meal-planner/compare/v0.21.1...HEAD
+[0.21.1]: https://github.com/LlotdBTZ/meal-planner/compare/v0.21.0...v0.21.1
 [0.21.0]: https://github.com/LlotdBTZ/meal-planner/compare/v0.20.1...v0.21.0
 [0.20.1]: https://github.com/LlotdBTZ/meal-planner/compare/v0.20.0...v0.20.1
 [0.20.0]: https://github.com/LlotdBTZ/meal-planner/compare/v0.19.0...v0.20.0
