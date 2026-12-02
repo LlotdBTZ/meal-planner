@@ -5,6 +5,13 @@ All notable changes to this project are noted here. Versions follow
 
 ## [Unreleased]
 
+### Changed
+
+- A caption that names the ingredients but gives no amounts no longer ends the job.
+  A TikTok photo post then reads its photos, and a video tries its speech and then
+  its on-screen text, so amounts shown in a picture are found. If none of those has
+  a recipe, the caption's version is kept, as before.
+
 ## [0.23.1] - 2026-12-01
 
 ### Fixed

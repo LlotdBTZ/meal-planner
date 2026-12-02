@@ -5,6 +5,22 @@ Significant design and architecture decisions, newest first. The design doc
 this log says *why* it was built that way. Earlier decisions are recorded in the design
 doc's revision notes and in PR descriptions.
 
+## 2026-12-01: A caption with no amounts doesn't end the job
+
+- **Decision:** If the caption's recipe has no quantity for any ingredient, carry on.
+  A photo post reads its photos. A video tries speech-to-text, and if the transcript
+  has a recipe (with or without amounts) that's the answer; only if it has none does
+  it try the on-screen text. If those steps find nothing, fail, or aren't set up, the
+  caption's recipe is kept, so this never turns a result into an error. Any amount
+  at all counts as "has amounts".
+- **Alternatives:** Photo posts only (the reported case). Always read every source
+  and merge them. Ask Claude whether the post likely has more detail elsewhere.
+- **Rationale:** Job 49 (a tuna casserole photo post) named its ingredients in the
+  caption, so the app stopped there, though a photo listed every amount. The owner
+  chose to apply this to videos too (2026-12-01). Spoken recipes rarely give amounts,
+  so going on to frames after a names-only transcript would mostly add the cost of
+  ~20 images for nothing. Merging would add a second Claude call to every post.
+
 ## 2026-12-01: Read TikTok photo posts from the image list in TikTok's own page
 
 - **Decision:** For a photo post (slideshow) whose caption has no recipe, load the
