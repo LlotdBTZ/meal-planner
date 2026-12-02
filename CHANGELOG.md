@@ -5,6 +5,20 @@ All notable changes to this project are noted here. Versions follow
 
 ## [Unreleased]
 
+## [0.24.2] - 2026-12-02
+
+### Added
+
+- The Pi's log now says how long each step of an import took, and the whole
+  import, for example `Job 52: Reading the caption… took 41.0 s`. See them with
+  `journalctl -u meal-planner | grep 'Job '`. Only step names and times are
+  logged, never the link or the post's text.
+
+### Changed
+
+- The app's own log lines now reach the journal at info level, not only warnings,
+  and each starts with its level and module (e.g. `WARNING app.extraction.pipeline:`).
+
 ## [0.24.1] - 2026-12-01
 
 ### Fixed
@@ -500,7 +514,8 @@ First release.
 - README covering setup, the iOS share-sheet Shortcut, Instagram cookies, optional
   Tailscale HTTPS, and backup and restore.
 
-[Unreleased]: https://github.com/LlotdBTZ/meal-planner/compare/v0.24.1...HEAD
+[Unreleased]: https://github.com/LlotdBTZ/meal-planner/compare/v0.24.2...HEAD
+[0.24.2]: https://github.com/LlotdBTZ/meal-planner/compare/v0.24.1...v0.24.2
 [0.24.1]: https://github.com/LlotdBTZ/meal-planner/compare/v0.24.0...v0.24.1
 [0.24.0]: https://github.com/LlotdBTZ/meal-planner/compare/v0.23.1...v0.24.0
 [0.23.1]: https://github.com/LlotdBTZ/meal-planner/compare/v0.23.0...v0.23.1
