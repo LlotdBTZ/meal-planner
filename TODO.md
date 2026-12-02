@@ -94,10 +94,7 @@
   with `curl` and got `200`. v0.20.1 (#117, #118) explains a refused port at startup and
   warns when `TRANSCRIBE_API_KEY` holds an Anthropic (`sk-ant-`) key. That mix-up was on
   the Pi since setup and only surfaced on the first spoken-only video ("The
-  transcription API key is missing or invalid"). The Pi runs at
-  **`http://meal.plans/`** (port 80; database at migration 3) with **login off**
-  (`APP_PASSWORD` empty). v0.20.0
-  (#112) lets the app run on port 80: the systemd unit gains only `CAP_NET_BIND_SERVICE`,
+  transcription API key is missing or invalid"). v0.20.0 (#112) lets the app run on port 80: the systemd unit gains only `CAP_NET_BIND_SERVICE`,
   `PORT` still defaults to 8080 (README "A simple address", `docs/DECISIONS.md`). On the
   Pi, Pi-hole's admin page moved to `8081o,443os,…` (the nftables firewall allows 8081,
   not 8080, from the LAN) and `meal.plans` is a Pi-hole Local DNS record. The owner
