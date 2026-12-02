@@ -15,8 +15,13 @@
   recipe ends it, even without amounts) and then the on-screen text. If those find
   nothing, fail, or aren't set up, the caption's recipe is kept (design §6.2 step 3a,
   `docs/DECISIONS.md`). Such posts now cost one more step and take longer (job 49's
-  caption call alone took 71 s at `max`). #141's Python 3.13 CI job hung for 11
-  minutes on `apt-get install ffmpeg` and passed on a rerun.
+  caption call alone took 71 s at `max`). **Checked on the Pi:** the same post
+  (job 50, 2026-12-01 16:29, shared as `tiktok.com/t/ZPNCkJ31v/`) went caption →
+  photos and came back as "Creamy Tuna Noodle Casserole" with 14 ingredients and
+  amounts matching the photo (8 oz egg noodles, 2 cans tuna, 1½ cups broth, 2 + 1
+  tbsp butter, …), 8 steps, and the "Read from the post's photos" warning, in 114 s;
+  memory peaked at 138 MB. #141's Python 3.13 CI job hung for 11 minutes on
+  `apt-get install ffmpeg` and passed on a rerun.
   v0.23.1 (#138) fixed findings from
   a code review of the day's work (#118–#137): at `high` and above each Claude request
   gets **one 180 s try** (`max_retries=0`; was 300 s with 2 SDK retries, up to ~15
@@ -102,9 +107,8 @@
   `backups/meal-planner-before-<tag>-<time>.db` (newest 3). v0.17.3–v0.17.5 were deployed
   by hand; v0.18.0 was the first release the auto-deploy timer installed by itself, and
   it made its `meal-planner-before-v0.18.0-…` copy, so the timer's path works on the Pi.
-- **Next task:** re-share the tuna casserole photo post (`tiktok.com/t/ZTPEMW4xN/`) to
-  check v0.24.0 (P1 below), then try real links on Haiku 5.5 at `max` (a caption post,
-  a spoken video, a photo post, and an on-screen-only video for the frames backup), then
+- **Next task:** try more real links on Haiku 5.5 at `max` (P1 below: a caption post
+  with amounts, a spoken video, and an on-screen-only video for the frames backup), then
   the remaining iPhone checks. Then pick the next feature from
   the design doc with the owner, or the remaining P3 items.
 - **Blockers:** none.
@@ -153,11 +157,6 @@ or known weakness.
       (`systemctl status meal-planner` shows the peak), and the cost in the Claude
       Console. Tune `MAX_FRAMES` / `MIN_INTERVAL_S` in `app/extraction/frames.py` if
       needed. (The spoken-recipe check is done: jobs 43–46.)
-- [ ] **P1** Check v0.24.0 on the Pi: re-share the tuna casserole photo post
-      (`tiktok.com/t/ZTPEMW4xN/`, job 49 before the fix). It should go "Reading the
-      caption…", then "Looking at the photos…" / "Reading the photos…", and come back
-      with amounts and the "Read from the post's photos" warning. Note the time (two
-      Claude calls at `max`) and whether the amounts match the photo.
 - [ ] **P1** Check Haiku 5.5 at `max` (since 2026-12-01 15:27): review the first few
       recipes it extracts from a caption, a transcript, slideshow photos and video
       frames. Small on-screen text in photos and frames is the likeliest weak spot.
@@ -166,7 +165,11 @@ or known weakness.
       ingredients, 49 s; jobs 43–46, 17–19 s). So far at `max`: job 49, a
       caption-only read (Tuna Noodle Casserole, 5 ingredients named, no amounts), took
       71 s against 8–12 s for captions at `low`; its warnings were accurate, but it
-      inferred "butter" from "buttery breadcrumbs". Watch the **time per job** (max thinks
+      inferred "butter" from "buttery breadcrumbs". Job 50 (same post, on v0.24.0)
+      read the slideshow photos well: 14 ingredients with amounts, 8 steps, accurate
+      warnings, in 114 s for two calls (photos are where Haiku was likeliest to be
+      weak; it wasn't). Still to try at `max`: a caption with amounts, a spoken video,
+      and video frames. Watch the **time per job** (max thinks
       longest; each request gets one 180 s try) and the cost in the Claude Console
       (should show Haiku 5.5). If it's too slow or costly, step down with
       `CLAUDE_EFFORT=high` or `medium`; if quality drops, set
