@@ -33,7 +33,8 @@
   amounts matching the photo (8 oz egg noodles, 2 cans tuna, 1½ cups broth, 2 + 1
   tbsp butter, …), 8 steps, and the "Read from the post's photos" warning, in 114 s;
   memory peaked at 138 MB. #141's Python 3.13 CI job hung for 11 minutes on
-  `apt-get install ffmpeg` and passed on a rerun.
+  `apt-get install ffmpeg` and passed on a rerun; since #150 only the 3.11 job
+  installs ffmpeg (3.13 skips the two real-ffmpeg tests, 52 s instead of ~66 s).
   v0.23.1 (#138) fixed findings from
   a code review of the day's work (#118–#137): at `high` and above each Claude request
   gets **one 180 s try** (`max_retries=0`; was 300 s with 2 SDK retries, up to ~15
@@ -78,8 +79,9 @@
   first: caption → speech-to-text (OpenAI, if `TRANSCRIBE_API_KEY` is set) → on-screen
   text as the backup: up to 20 keyframes taken with the system `ffmpeg`
   (`app/extraction/frames.py`) and sent to Claude as images. The backup also runs when
-  transcription fails. `install.sh` and CI install `ffmpeg`, but release updates don't,
-  so an existing Pi needs it once; without it the backup is skipped. The owner first
+  transcription fails. `install.sh` and CI (the 3.11 job) install `ffmpeg`, but
+  release updates don't, so an existing Pi needs it once; without it the backup is
+  skipped. The owner first
   wanted no OpenAI, so frames came first; once an OpenAI key was set they chose speech
   first, as it costs ~$0.006/min against ~$0.10–0.15 for 20 frames on Opus 5.5 (about
   half that on Sonnet 5.5). **Speech-to-text works on the Pi** (2026-12-01, v0.22.0,
