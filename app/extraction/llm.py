@@ -31,12 +31,16 @@ class Limits(NamedTuple):
 
 # Thinking counts toward max_tokens, so higher effort needs more room and more
 # time. A video can make up to three Claude calls (caption, transcript, frames),
-# and the Add page waits ~15 minutes (MAX_POLLS in app.js), so a long think gets
-# one 180 s try instead of three: at most ~9 minutes of Claude per job.
+# and the Add page waits ~15 minutes (MAX_POLLS in app.js), which also has to
+# cover downloads, speech-to-text and ffmpeg. So every effort's worst case is
+# 180 s per call (~9 minutes of Claude per job): a long think gets one 180 s try,
+# and a short one (usually 5-20 s) gets two 90 s tries.
+LONG_EFFORTS: frozenset[Effort] = frozenset({"high", "xhigh", "max"})
+_SHORT = Limits(max_tokens=16000, timeout=90.0, retries=1)
 _LONG = Limits(max_tokens=32000, timeout=180.0, retries=0)
 EFFORT_LIMITS: dict[Effort, Limits] = {
-    "low": Limits(max_tokens=16000, timeout=120.0, retries=2),
-    "medium": Limits(max_tokens=16000, timeout=120.0, retries=2),
+    "low": _SHORT,
+    "medium": _SHORT,
     "high": _LONG,
     "xhigh": _LONG,
     "max": _LONG,
@@ -132,7 +136,7 @@ class ClaudeExtractor:
 
     def _hint(self) -> str:
         """At high effort and above, suggest stepping down as well as retrying."""
-        return LOWER_EFFORT_HINT if self.limits is _LONG else " Try again."
+        return LOWER_EFFORT_HINT if self.effort in LONG_EFFORTS else " Try again."
 
     def extract(self, source_text: str, images: Sequence[Path] = ()) -> RecipeDraft:
         if not source_text.strip() and not images:
@@ -174,7 +178,7 @@ class ClaudeExtractor:
         if response.stop_reason == "refusal":
             raise ExtractionError("Claude declined to read this post. Paste the text instead.")
         if response.stop_reason == "max_tokens":
-            if self.limits is _LONG:
+            if self.effort in LONG_EFFORTS:
                 # Thinking counts toward max_tokens; at high effort it can use it all.
                 raise ExtractionError(f"Claude ran out of room while thinking.{self._hint()}")
             raise ExtractionError("The recipe was too long to read in one go.")

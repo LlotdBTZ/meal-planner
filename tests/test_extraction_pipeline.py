@@ -2,7 +2,13 @@ import httpx2
 import pytest
 
 from app.extraction.fetch import PostMetadata
-from app.extraction.pipeline import Pipeline
+from app.extraction.pipeline import (
+    CAPTION_ONLY_PHOTOS,
+    CAPTION_ONLY_VIDEO,
+    ON_SCREEN_WARNING,
+    PHOTOS_WARNING,
+    Pipeline,
+)
 from app.extraction.schema import ExtractionError, RecipeDraft
 from app.recipes import Ingredient
 
@@ -25,6 +31,8 @@ class FakeExtractor:
         self.inputs.append(text)
         self.images.append(list(images))
         result = self.results.pop(0)
+        if isinstance(result, Exception):  # Claude failed (e.g. timed out)
+            raise result
         return RecipeDraft.from_dict(result.to_dict())  # fresh copy
 
 
@@ -292,6 +300,8 @@ def test_failed_transcription_is_named_when_the_frames_find_nothing(tmp_path):
     message = str(info.value)
     assert "transcription API key is missing or invalid" in message
     assert "on-screen text" in message
+    # Bug (second review): "had no recipe either", though the speech was never read.
+    assert "either" not in message
 
 
 def test_failed_transcription_is_named_when_the_frames_fail_too(tmp_path):
@@ -518,7 +528,8 @@ def test_photo_post_keeps_the_caption_when_the_photos_have_no_recipe(tmp_path):
         PHOTO_SHORT
     )
     assert draft.name == "Tuna Casserole" and draft.thumbnail_path == "thumb.jpg"
-    assert not any("photos" in w for w in draft.warnings)
+    assert PHOTOS_WARNING not in draft.warnings  # not read from the photos
+    assert draft.warnings[-1] == CAPTION_ONLY_PHOTOS  # but says it tried
 
 
 def test_photo_post_keeps_the_caption_when_the_photos_cannot_be_fetched(tmp_path):
@@ -557,7 +568,8 @@ def test_video_keeps_the_caption_when_nothing_else_has_a_recipe(tmp_path):
     ex = FakeExtractor(NAMES_ONLY, NONE, NONE)
     draft = make(tmp_path, ex, FakeFetcher(), FakeTranscriber(), frames=FakeFrames()).run(TIKTOK)
     assert draft.name == "Tuna Casserole" and draft.thumbnail_path == "thumb.jpg"
-    assert not any("on-screen text" in w for w in draft.warnings)
+    assert ON_SCREEN_WARNING not in draft.warnings
+    assert draft.warnings[-1] == CAPTION_ONLY_VIDEO
 
 
 def test_video_keeps_the_caption_when_the_later_steps_fail(tmp_path):
@@ -576,3 +588,82 @@ def test_video_keeps_the_caption_when_transcription_fails_without_ffmpeg(tmp_pat
 def test_video_keeps_the_caption_when_nothing_is_set_up_to_read_it(tmp_path):
     draft = make(tmp_path, FakeExtractor(NAMES_ONLY), FakeFetcher()).run(TIKTOK)
     assert draft.name == "Tuna Casserole"
+
+
+# From the second code review (2026-12-01): a failed Claude call mustn't throw
+# away a recipe already read, or skip the steps that could still find one, and
+# falling back to the caption says so.
+
+TIMED_OUT = ExtractionError("Claude took too long to answer. Try again.")
+
+
+def test_every_fallback_to_the_caption_says_so(tmp_path):
+    fetcher = _photo_fetcher()
+    fetcher.photo_count = 0  # the photos can't be fetched
+    draft = make(tmp_path, FakeExtractor(NAMES_ONLY), fetcher, frames=FakeFrames()).run(PHOTO_SHORT)
+    assert draft.warnings[-1] == CAPTION_ONLY_PHOTOS
+    draft = make(tmp_path, FakeExtractor(NAMES_ONLY), _photo_fetcher()).run(PHOTO_SHORT)
+    assert draft.warnings[-1] == CAPTION_ONLY_PHOTOS  # no ffmpeg
+    draft = make(tmp_path, FakeExtractor(NAMES_ONLY), FakeFetcher()).run(TIKTOK)
+    assert draft.warnings[-1] == CAPTION_ONLY_VIDEO  # nothing set up
+    fr = FakeFrames(error=ExtractionError("Couldn't read the video."))
+    draft = make(tmp_path, FakeExtractor(NAMES_ONLY), FakeFetcher(), frames=fr).run(TIKTOK)
+    assert draft.warnings[-1] == CAPTION_ONLY_VIDEO
+
+
+def test_a_failed_transcript_read_keeps_the_caption(tmp_path):
+    # Bug: Claude timing out on the transcript failed the whole job, though the
+    # caption's recipe had already been read.
+    ex = FakeExtractor(NAMES_ONLY, TIMED_OUT)
+    draft = make(tmp_path, ex, FakeFetcher(), FakeTranscriber()).run(TIKTOK)
+    assert draft.name == "Tuna Casserole" and draft.warnings[-1] == CAPTION_ONLY_VIDEO
+
+
+def test_a_failed_transcript_read_goes_on_to_the_frames(tmp_path):
+    ex = FakeExtractor(NAMES_ONLY, TIMED_OUT, FOUND)
+    fr = FakeFrames()
+    draft = make(tmp_path, ex, FakeFetcher(), FakeTranscriber(), frames=fr).run(TIKTOK)
+    assert draft.name == "Shrimp" and len(fr.calls) == 1
+
+
+def test_a_failed_transcript_read_with_nothing_else_is_reported(tmp_path):
+    ex = FakeExtractor(NONE, TIMED_OUT)
+    with pytest.raises(ExtractionError, match="took too long"):
+        make(tmp_path, ex, FakeFetcher(), FakeTranscriber()).run(TIKTOK)
+
+
+def test_a_failed_caption_read_goes_on_to_the_speech(tmp_path):
+    # Bug: Claude timing out on the caption failed the job without trying the
+    # speech or the frames.
+    ex = FakeExtractor(TIMED_OUT, FOUND)
+    tr = FakeTranscriber()
+    draft = make(tmp_path, ex, FakeFetcher(), tr).run(TIKTOK)
+    assert draft.name == "Shrimp" and len(tr.paths) == 1
+
+
+def test_a_failed_caption_read_goes_on_to_the_photos(tmp_path):
+    ex = FakeExtractor(TIMED_OUT, FOUND)
+    draft = make(tmp_path, ex, _photo_fetcher(), frames=FakeFrames()).run(PHOTO_SHORT)
+    assert draft.name == "Shrimp" and PHOTOS_WARNING in draft.warnings
+
+
+def test_a_failed_caption_read_with_nothing_else_to_try_is_reported(tmp_path):
+    with pytest.raises(ExtractionError, match="^Claude took too long to answer. Try again.$"):
+        make(tmp_path, FakeExtractor(TIMED_OUT), FakeFetcher()).run(TIKTOK)
+    with pytest.raises(ExtractionError, match="^Claude took too long to answer. Try again.$"):
+        make(tmp_path, FakeExtractor(TIMED_OUT), _photo_fetcher()).run(PHOTO_SHORT)
+
+
+def test_a_failed_caption_read_is_named_when_the_rest_fails_too(tmp_path):
+    ex = FakeExtractor(TIMED_OUT, NONE)
+    with pytest.raises(ExtractionError) as info:
+        make(tmp_path, ex, FakeFetcher(), FakeTranscriber()).run(TIKTOK)
+    assert str(info.value).startswith("Claude took too long")
+    assert "Couldn't find a recipe" in str(info.value)
+
+
+def test_the_same_failure_twice_is_said_once(tmp_path):
+    # e.g. a bad Claude key fails the caption and the photos alike.
+    ex = FakeExtractor(TIMED_OUT, TIMED_OUT)
+    with pytest.raises(ExtractionError, match="^Claude took too long to answer. Try again.$"):
+        make(tmp_path, ex, _photo_fetcher(), frames=FakeFrames()).run(PHOTO_SHORT)

@@ -54,14 +54,35 @@ def has_amounts(draft: RecipeDraft) -> bool:
     return any(i.quantity is not None for i in draft.ingredients)
 
 
-def _or_raise(fallback: RecipeDraft | None, message: str) -> RecipeDraft:
-    """The caption's recipe if there is one, else a plain-English error."""
+def _caption_only(caption_draft: RecipeDraft, warning: str) -> RecipeDraft:
+    """The caption's recipe, with a warning that the post couldn't add to it."""
+    caption_draft.warnings.append(warning)
+    return caption_draft
+
+
+def _or_raise(fallback: RecipeDraft | None, message: str, warning: str) -> RecipeDraft:
+    """The caption's recipe (see _caption_only) if there is one, else an error."""
     if fallback is None:
         raise ExtractionError(message)
-    return fallback
+    return _caption_only(fallback, warning)
+
+
+def _then(first: ExtractionError, second: ExtractionError) -> ExtractionError:
+    """Both failures in one message, or one if they say the same thing."""
+    if str(first) == str(second):
+        return second
+    return ExtractionError(f"{first} Then: {second}")
 
 
 PHOTOS_WARNING = "Read from the post's photos. Check the amounts."
+CAPTION_ONLY_PHOTOS = (
+    "The caption gives no amounts, and the photos couldn't be read or had no recipe. "
+    "Check the post for amounts."
+)
+CAPTION_ONLY_VIDEO = (
+    "The caption gives no amounts, and the video couldn't be read or had no recipe. "
+    "Check the video for amounts."
+)
 
 
 class Pipeline:
@@ -129,10 +150,21 @@ class Pipeline:
         meta = self.fetcher.get_metadata(photo_as_video or url)
         caption = meta.caption
 
+        has_more_to_read = self.frames is not None or (
+            not photo_as_video and self.transcriber is not None
+        )
         draft = RecipeDraft(found_recipe=False)
+        caption_error: ExtractionError | None = None
         if caption:
             on_stage("Reading the caption…")
-            draft = self.extractor.extract(caption)
+            try:
+                draft = self.extractor.extract(caption)
+            except ExtractionError as e:
+                # e.g. Claude timed out: the photos, speech or frames may still work.
+                if not has_more_to_read:
+                    raise
+                log.warning("Reading the caption failed, reading the post instead: %s", e)
+                caption_error = e
 
         # A caption that names the ingredients but gives no amounts doesn't end the
         # job: the amounts are often in the photos, the speech or on screen (job 49).
@@ -140,10 +172,15 @@ class Pipeline:
         # set up.
         if not (draft.found_recipe and has_amounts(draft)):
             fallback = draft if draft.found_recipe else None
-            if photo_as_video:
-                draft = self._photo_post(photo_as_video, caption, fallback, on_stage)
-            else:
-                draft = self._video(url, caption, fallback, on_stage)
+            try:
+                if photo_as_video:
+                    draft = self._photo_post(photo_as_video, caption, fallback, on_stage)
+                else:
+                    draft = self._video(url, caption, fallback, on_stage)
+            except ExtractionError as e:
+                if caption_error is None:
+                    raise
+                raise _then(caption_error, e) from e
         draft.thumbnail_path = self._thumbnail(meta.thumbnail_url)
         return draft
 
@@ -155,16 +192,16 @@ class Pipeline:
         # recipe is usually in the photos. Full-size ones are ~2 MB each, so they're
         # only sent once ffmpeg has shrunk them.
         if self.frames is None:
-            return _or_raise(fallback, PHOTO_POST_NO_RECIPE)
+            return _or_raise(fallback, PHOTO_POST_NO_RECIPE, CAPTION_ONLY_PHOTOS)
         try:
             draft = self._read_photos(url, caption, self.frames, on_stage)
         except ExtractionError as e:
             if fallback is None:
                 raise
             log.warning("Couldn't read the photos, keeping the caption's recipe: %s", e)
-            return fallback
+            return _caption_only(fallback, CAPTION_ONLY_PHOTOS)
         if not draft.found_recipe:
-            return _or_raise(fallback, PHOTO_POST_NOTHING)
+            return _or_raise(fallback, PHOTO_POST_NOTHING, CAPTION_ONLY_PHOTOS)
         draft.warnings.append(PHOTOS_WARNING)
         return draft
 
@@ -172,27 +209,24 @@ class Pipeline:
         self, url: str, caption: str, fallback: RecipeDraft | None, on_stage: StageCallback
     ) -> RecipeDraft:
         if self.frames is None and self.transcriber is None:
-            return _or_raise(fallback, NOTHING_TO_READ_VIDEO)
+            return _or_raise(fallback, NOTHING_TO_READ_VIDEO, CAPTION_ONLY_VIDEO)
 
         # Speech first: it costs far less than ~20 images. Frames are the backup.
         # A transcript recipe ends it even without amounts (spoken recipes rarely
-        # give them); frames are only for when the speech has no recipe.
-        transcription_error: ExtractionError | None = None
+        # give them); frames are only for when the speech has no recipe. A failure
+        # anywhere in the speech step (download, transcription, or Claude reading
+        # the transcript) moves on to the frames, and is named if they fail too.
+        speech_error: ExtractionError | None = None
         if self.transcriber is not None:
             try:
                 transcript = self._transcribe(url, on_stage)
-            except ExtractionError as e:
-                if self.frames is None:
-                    if fallback is None:
-                        raise
-                    log.warning("Transcription failed, keeping the caption's recipe: %s", e)
-                    return fallback
-                log.warning("Transcription failed, trying on-screen text: %s", e)
-                transcription_error = e
-            else:
                 on_stage("Reading the transcript…")
                 text = f"Caption:\n{caption}\n\nSpoken in the video:\n{transcript}"
                 draft = self.extractor.extract(text)
+            except ExtractionError as e:
+                log.warning("Reading the speech failed: %s", e)
+                speech_error = e
+            else:
                 if draft.found_recipe:
                     return draft
 
@@ -202,22 +236,23 @@ class Pipeline:
             except ExtractionError as e:
                 if fallback is not None:
                     log.warning("Couldn't read the video, keeping the caption's recipe: %s", e)
-                    return fallback
+                    return _caption_only(fallback, CAPTION_ONLY_VIDEO)
                 # Name both failures: a broken TRANSCRIBE_API_KEY mustn't hide behind
                 # a frames error.
-                if transcription_error is None:
+                if speech_error is None:
                     raise
-                raise ExtractionError(f"{transcription_error} Then: {e}") from e
+                raise _then(speech_error, e) from e
             if draft.found_recipe:
                 draft.warnings.append(ON_SCREEN_WARNING)
                 return draft
 
         if fallback is not None:
-            return fallback
-        if transcription_error is not None:
+            return _caption_only(fallback, CAPTION_ONLY_VIDEO)
+        if speech_error is not None:
+            if self.frames is None:
+                raise speech_error
             raise ExtractionError(
-                f"{transcription_error} The on-screen text had no recipe either. "
-                "Paste the ingredients instead."
+                f"{speech_error} The on-screen text had no recipe. Paste the ingredients instead."
             )
         raise ExtractionError(NO_RECIPE)
 
