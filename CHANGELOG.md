@@ -5,6 +5,8 @@ All notable changes to this project are noted here. Versions follow
 
 ## [Unreleased]
 
+## [0.24.1] - 2026-12-01
+
 ### Fixed
 
 - If Claude fails while reading a transcript (for example a timeout at high effort),
@@ -498,7 +500,8 @@ First release.
 - README covering setup, the iOS share-sheet Shortcut, Instagram cookies, optional
   Tailscale HTTPS, and backup and restore.
 
-[Unreleased]: https://github.com/LlotdBTZ/meal-planner/compare/v0.24.0...HEAD
+[Unreleased]: https://github.com/LlotdBTZ/meal-planner/compare/v0.24.1...HEAD
+[0.24.1]: https://github.com/LlotdBTZ/meal-planner/compare/v0.24.0...v0.24.1
 [0.24.0]: https://github.com/LlotdBTZ/meal-planner/compare/v0.23.1...v0.24.0
 [0.23.1]: https://github.com/LlotdBTZ/meal-planner/compare/v0.23.0...v0.23.1
 [0.23.0]: https://github.com/LlotdBTZ/meal-planner/compare/v0.22.0...v0.23.0
