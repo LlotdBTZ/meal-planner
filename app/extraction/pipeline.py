@@ -47,6 +47,20 @@ PHOTO_POST_NOTHING = (
     "Couldn't find a recipe in this photo post's caption or photos. Paste the ingredients instead."
 )
 ON_SCREEN_WARNING = "Read from on-screen text in the video. Check the amounts."
+
+
+def has_amounts(draft: RecipeDraft) -> bool:
+    """True if at least one ingredient has a quantity."""
+    return any(i.quantity is not None for i in draft.ingredients)
+
+
+def _or_raise(fallback: RecipeDraft | None, message: str) -> RecipeDraft:
+    """The caption's recipe if there is one, else a plain-English error."""
+    if fallback is None:
+        raise ExtractionError(message)
+    return fallback
+
+
 PHOTOS_WARNING = "Read from the post's photos. Check the amounts."
 
 
@@ -120,42 +134,75 @@ class Pipeline:
             on_stage("Reading the caption…")
             draft = self.extractor.extract(caption)
 
-        if not draft.found_recipe and photo_as_video:
-            # Its only audio is background music and there's no video to take frames
-            # from, so speech-to-text and frames would cost money and find nothing.
-            # The recipe is usually in the photos. Full-size ones are ~2 MB each, so
-            # they're only sent once ffmpeg has shrunk them.
-            if self.frames is None:
-                raise ExtractionError(PHOTO_POST_NO_RECIPE)
-            draft = self._read_photos(photo_as_video, caption, self.frames, on_stage)
-            if not draft.found_recipe:
-                raise ExtractionError(PHOTO_POST_NOTHING)
-            draft.warnings.append(PHOTOS_WARNING)
-            draft.thumbnail_path = self._thumbnail(meta.thumbnail_url)
-            return draft
+        # A caption that names the ingredients but gives no amounts doesn't end the
+        # job: the amounts are often in the photos, the speech or on screen (job 49).
+        # It's kept as the answer if the later steps find nothing, fail, or aren't
+        # set up.
+        if not (draft.found_recipe and has_amounts(draft)):
+            fallback = draft if draft.found_recipe else None
+            if photo_as_video:
+                draft = self._photo_post(photo_as_video, caption, fallback, on_stage)
+            else:
+                draft = self._video(url, caption, fallback, on_stage)
+        draft.thumbnail_path = self._thumbnail(meta.thumbnail_url)
+        return draft
 
-        if not draft.found_recipe and self.frames is None and self.transcriber is None:
-            raise ExtractionError(NOTHING_TO_READ_VIDEO)
+    def _photo_post(
+        self, url: str, caption: str, fallback: RecipeDraft | None, on_stage: StageCallback
+    ) -> RecipeDraft:
+        # Its only audio is background music and there's no video to take frames
+        # from, so speech-to-text and frames would cost money and find nothing. The
+        # recipe is usually in the photos. Full-size ones are ~2 MB each, so they're
+        # only sent once ffmpeg has shrunk them.
+        if self.frames is None:
+            return _or_raise(fallback, PHOTO_POST_NO_RECIPE)
+        try:
+            draft = self._read_photos(url, caption, self.frames, on_stage)
+        except ExtractionError as e:
+            if fallback is None:
+                raise
+            log.warning("Couldn't read the photos, keeping the caption's recipe: %s", e)
+            return fallback
+        if not draft.found_recipe:
+            return _or_raise(fallback, PHOTO_POST_NOTHING)
+        draft.warnings.append(PHOTOS_WARNING)
+        return draft
+
+    def _video(
+        self, url: str, caption: str, fallback: RecipeDraft | None, on_stage: StageCallback
+    ) -> RecipeDraft:
+        if self.frames is None and self.transcriber is None:
+            return _or_raise(fallback, NOTHING_TO_READ_VIDEO)
 
         # Speech first: it costs far less than ~20 images. Frames are the backup.
+        # A transcript recipe ends it even without amounts (spoken recipes rarely
+        # give them); frames are only for when the speech has no recipe.
         transcription_error: ExtractionError | None = None
-        if not draft.found_recipe and self.transcriber is not None:
+        if self.transcriber is not None:
             try:
                 transcript = self._transcribe(url, on_stage)
             except ExtractionError as e:
                 if self.frames is None:
-                    raise
+                    if fallback is None:
+                        raise
+                    log.warning("Transcription failed, keeping the caption's recipe: %s", e)
+                    return fallback
                 log.warning("Transcription failed, trying on-screen text: %s", e)
                 transcription_error = e
             else:
                 on_stage("Reading the transcript…")
                 text = f"Caption:\n{caption}\n\nSpoken in the video:\n{transcript}"
                 draft = self.extractor.extract(text)
+                if draft.found_recipe:
+                    return draft
 
-        if not draft.found_recipe and self.frames is not None:
+        if self.frames is not None:
             try:
                 draft = self._read_screen(url, caption, self.frames, on_stage)
             except ExtractionError as e:
+                if fallback is not None:
+                    log.warning("Couldn't read the video, keeping the caption's recipe: %s", e)
+                    return fallback
                 # Name both failures: a broken TRANSCRIBE_API_KEY mustn't hide behind
                 # a frames error.
                 if transcription_error is None:
@@ -163,15 +210,16 @@ class Pipeline:
                 raise ExtractionError(f"{transcription_error} Then: {e}") from e
             if draft.found_recipe:
                 draft.warnings.append(ON_SCREEN_WARNING)
-            elif transcription_error is not None:
-                raise ExtractionError(
-                    f"{transcription_error} The on-screen text had no recipe either. "
-                    "Paste the ingredients instead."
-                )
+                return draft
 
-        self._require_recipe(draft)
-        draft.thumbnail_path = self._thumbnail(meta.thumbnail_url)
-        return draft
+        if fallback is not None:
+            return fallback
+        if transcription_error is not None:
+            raise ExtractionError(
+                f"{transcription_error} The on-screen text had no recipe either. "
+                "Paste the ingredients instead."
+            )
+        raise ExtractionError(NO_RECIPE)
 
     def _read_photos(
         self, url: str, caption: str, frames: FrameExtractor, on_stage: StageCallback

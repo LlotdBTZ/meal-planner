@@ -26,6 +26,10 @@ optional (5, 6.2).
 Revised 2026-12-01 (requested by owner 2026-12-01): a TikTok photo post whose
 caption has no recipe is read from its slideshow photos, sent to Claude as
 images (6.2).
+Revised 2026-12-01 (requested by owner 2026-12-01): a caption that names the
+ingredients but gives no amounts no longer ends the job; the photos, speech or
+on-screen text are tried, and the caption's recipe is kept if they find nothing
+(6.2).
 
 ## 1. Intent
 
@@ -274,8 +278,9 @@ but it was never built; it can follow later if it's missed.
    `/@user/photo/<id>`, often behind a `tiktok.com/t/…` or `vm.tiktok.com`
    short link) is read through its `/@user/video/<id>` link, because yt-dlp
    can't open photo links; short links are resolved by reading their redirect.
-   If its caption has no recipe, skip steps 4 and 4a (its only audio is
-   background music and it has no video) and read its photos instead: the
+   If its caption has no recipe, or no amounts (3a), skip steps 4 and 4a (its
+   only audio is background music and it has no video) and read its photos
+   instead: the
    `/video/` page embeds the post's data, including each slideshow image's
    addresses (yt-dlp ignores them). Download up to 20, only from TikTok's own
    image servers (https, `*.tiktokcdn*.com`) and at most 10 MB each; shrink
@@ -286,13 +291,20 @@ but it was never built; it can follow later if it's missed.
 3. **Caption pass:** send the caption to Claude with a structured-output
    request (schema in 6.4). Claude also reports whether the caption actually
    contained an ingredient list.
-4. **Audio pass (only if step 3 found no ingredients, and a transcription key
-   is set):** yt-dlp downloads the audio-only stream (no ffmpeg conversion;
+3a. **A caption with no amounts:** if the caption's recipe has no quantity for
+   any ingredient, carry on as if it had none (the photos, or steps 4 and 4a),
+   because the amounts are often in the photos, the speech or on screen. If
+   those find no recipe, fail, or aren't set up, keep the caption's recipe; this
+   never turns a result into an error. For a video, a transcript recipe ends it
+   even without amounts (spoken recipes rarely give them).
+4. **Audio pass (only if step 3 found no ingredients or no amounts, and a
+   transcription key is set):** yt-dlp downloads the audio-only stream (no ffmpeg conversion;
    m4a/mp4 audio is accepted by transcription APIs). Send to the transcription
    API. Send caption + transcript to Claude again. Delete the audio file
    afterwards. It runs before step 4a because it costs far less than ~20 images.
-4a. **On-screen text pass, the backup (only if no ingredients yet, or
-   transcription isn't set up or failed, and ffmpeg is installed):** many
+4a. **On-screen text pass, the backup (only if the transcript had no recipe, or
+   transcription isn't set up or failed, after a caption with no recipe or no
+   amounts; and ffmpeg is installed):** many
    recipe videos show the ingredients as text on screen, some with only music.
    yt-dlp downloads a small single-file copy of the video (720p or less, no
    merging). ffmpeg takes up to 20 still frames from its keyframes, spread over

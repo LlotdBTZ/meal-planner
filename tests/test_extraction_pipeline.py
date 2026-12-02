@@ -6,7 +6,15 @@ from app.extraction.pipeline import Pipeline
 from app.extraction.schema import ExtractionError, RecipeDraft
 from app.recipes import Ingredient
 
-FOUND = RecipeDraft(found_recipe=True, name="Shrimp", ingredients=[Ingredient(item="shrimp")])
+FOUND = RecipeDraft(
+    found_recipe=True, name="Shrimp", ingredients=[Ingredient(item="shrimp", quantity=1, unit="lb")]
+)
+# A caption that names the ingredients but gives no amounts (job 49: "tender egg
+# noodles, flaky tuna, peas" while the amounts were in the post's photos).
+NAMES_ONLY = RecipeDraft(
+    found_recipe=True, name="Tuna Casserole", ingredients=[Ingredient(item="tuna")]
+)
+NONE = RecipeDraft(found_recipe=False)
 
 
 class FakeExtractor:
@@ -482,3 +490,89 @@ def test_photo_post_without_ffmpeg_says_the_recipe_is_in_the_photos(tmp_path):
     with pytest.raises(ExtractionError, match="photo post.*photos"):
         make(tmp_path, ex, fetcher, FakeTranscriber()).run(PHOTO_SHORT)
     assert fetcher.photo_dirs == []
+
+
+# A caption that names the ingredients but gives no amounts doesn't end the job:
+# the amounts are often in the photos, the speech or on screen (job 49).
+
+
+def _photo_fetcher():
+    fetcher = FakeFetcher(caption="tender egg noodles, flaky tuna, peas")
+    fetcher.photo_video_url = PHOTO_AS_VIDEO
+    return fetcher
+
+
+def test_photo_post_caption_without_amounts_reads_the_photos(tmp_path):
+    fetcher, fr = _photo_fetcher(), FakeFrames()
+    ex = FakeExtractor(NAMES_ONLY, FOUND)
+    draft = make(tmp_path, ex, fetcher, frames=fr).run(PHOTO_SHORT)
+    assert draft.name == "Shrimp" and draft.ingredients[0].quantity == 1
+    assert len(ex.images[1]) == 3 and "tender egg noodles" in ex.inputs[1]
+    assert any("photos" in w and "Check the amounts" in w for w in draft.warnings)
+    assert draft.thumbnail_path == "thumb.jpg"
+
+
+def test_photo_post_keeps_the_caption_when_the_photos_have_no_recipe(tmp_path):
+    fetcher = _photo_fetcher()
+    draft = make(tmp_path, FakeExtractor(NAMES_ONLY, NONE), fetcher, frames=FakeFrames()).run(
+        PHOTO_SHORT
+    )
+    assert draft.name == "Tuna Casserole" and draft.thumbnail_path == "thumb.jpg"
+    assert not any("photos" in w for w in draft.warnings)
+
+
+def test_photo_post_keeps_the_caption_when_the_photos_cannot_be_fetched(tmp_path):
+    fetcher = _photo_fetcher()
+    fetcher.photo_count = 0
+    ex = FakeExtractor(NAMES_ONLY)
+    draft = make(tmp_path, ex, fetcher, frames=FakeFrames()).run(PHOTO_SHORT)
+    assert draft.name == "Tuna Casserole" and len(ex.inputs) == 1
+
+
+def test_photo_post_keeps_the_caption_without_ffmpeg(tmp_path):
+    fetcher = _photo_fetcher()
+    draft = make(tmp_path, FakeExtractor(NAMES_ONLY), fetcher).run(PHOTO_SHORT)
+    assert draft.name == "Tuna Casserole" and fetcher.photo_dirs == []
+
+
+def test_video_caption_without_amounts_tries_the_transcript(tmp_path):
+    # Spoken recipes rarely give amounts either, so a transcript recipe ends it
+    # (even without amounts); frames are only for when speech has no recipe.
+    tr, fr = FakeTranscriber(), FakeFrames()
+    ex = FakeExtractor(NAMES_ONLY, NAMES_ONLY)
+    draft = make(tmp_path, ex, FakeFetcher(), tr, frames=fr).run(TIKTOK)
+    assert draft.found_recipe and len(tr.paths) == 1 and "Spoken in the video" in ex.inputs[1]
+    assert fr.calls == []
+
+
+def test_video_caption_without_amounts_goes_on_to_the_frames(tmp_path):
+    ex = FakeExtractor(NAMES_ONLY, NONE, FOUND)
+    fr = FakeFrames()
+    draft = make(tmp_path, ex, FakeFetcher(), FakeTranscriber(), frames=fr).run(TIKTOK)
+    assert draft.name == "Shrimp" and len(fr.calls) == 1
+    assert any("on-screen text" in w for w in draft.warnings)
+
+
+def test_video_keeps_the_caption_when_nothing_else_has_a_recipe(tmp_path):
+    ex = FakeExtractor(NAMES_ONLY, NONE, NONE)
+    draft = make(tmp_path, ex, FakeFetcher(), FakeTranscriber(), frames=FakeFrames()).run(TIKTOK)
+    assert draft.name == "Tuna Casserole" and draft.thumbnail_path == "thumb.jpg"
+    assert not any("on-screen text" in w for w in draft.warnings)
+
+
+def test_video_keeps_the_caption_when_the_later_steps_fail(tmp_path):
+    tr = FakeTranscriber(error=ExtractionError("Transcription failed (500)."))
+    fr = FakeFrames(error=ExtractionError("Couldn't read the video."))
+    draft = make(tmp_path, FakeExtractor(NAMES_ONLY), FakeFetcher(), tr, frames=fr).run(TIKTOK)
+    assert draft.name == "Tuna Casserole"
+
+
+def test_video_keeps_the_caption_when_transcription_fails_without_ffmpeg(tmp_path):
+    tr = FakeTranscriber(error=ExtractionError("Transcription failed (500)."))
+    draft = make(tmp_path, FakeExtractor(NAMES_ONLY), FakeFetcher(), tr).run(TIKTOK)
+    assert draft.name == "Tuna Casserole"
+
+
+def test_video_keeps_the_caption_when_nothing_is_set_up_to_read_it(tmp_path):
+    draft = make(tmp_path, FakeExtractor(NAMES_ONLY), FakeFetcher()).run(TIKTOK)
+    assert draft.name == "Tuna Casserole"
