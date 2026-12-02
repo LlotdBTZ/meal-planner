@@ -251,3 +251,59 @@ def test_app_start_prunes_old_jobs_then_their_photos(tmp_path):
     app = create_app(settings, runner=ok_runner)
     app.state.jobs.stop()
     assert not photo.exists(), "the job is pruned first, so its photo is no longer in use"
+
+
+# --- how long each step took (in the journal, to find what's slow) ---------------------
+
+
+class FakeClock:
+    def __init__(self, *times):
+        self.times = list(times)
+
+    def __call__(self):
+        return self.times.pop(0)
+
+
+def test_stage_timer_logs_each_step_and_the_total(caplog):
+    caplog.set_level("INFO", logger="app.jobs")
+    timer = jobs.StageTimer(7, clock=FakeClock(100.0, 100.5, 141.5, 166.0))
+    timer.stage("Reading the caption…")
+    timer.stage("Listening to the video…")
+    timer.finish("done")
+    assert [r.getMessage() for r in caplog.records] == [
+        "Job 7: Reading the caption… took 41.0 s",
+        "Job 7: Listening to the video… took 24.5 s",
+        "Job 7 done in 66.0 s",
+    ]
+
+
+def test_stage_timer_without_steps_logs_only_the_total(caplog):
+    caplog.set_level("INFO", logger="app.jobs")
+    timer = jobs.StageTimer(3, clock=FakeClock(10.0, 12.25))
+    timer.finish("failed")
+    assert [r.getMessage() for r in caplog.records] == ["Job 3 failed in 2.2 s"]
+
+
+def test_run_job_logs_step_times(db_path, conn, caplog):
+    caplog.set_level("INFO", logger="app.jobs")
+    worker = jobs.JobWorker(db_path, ok_runner)
+    jid = jobs.create_job(conn, "https://www.tiktok.com/x")
+    worker.run_job(jid)
+    messages = [r.getMessage() for r in caplog.records]
+    assert any(m.startswith(f"Job {jid}: Reading the caption… took ") for m in messages)
+    assert any(m.startswith(f"Job {jid} done in ") for m in messages)
+
+
+def test_run_job_logs_the_time_of_a_failed_job(db_path, conn, caplog):
+    caplog.set_level("INFO", logger="app.jobs")
+
+    def failing(source, on_stage):
+        on_stage("Fetching the post…")
+        raise ExtractionError("nope")
+
+    worker = jobs.JobWorker(db_path, failing)
+    jid = jobs.create_job(conn, "https://www.tiktok.com/x")
+    worker.run_job(jid)
+    messages = [r.getMessage() for r in caplog.records]
+    assert any(m.startswith(f"Job {jid}: Fetching the post… took ") for m in messages)
+    assert any(m.startswith(f"Job {jid} failed in ") for m in messages)

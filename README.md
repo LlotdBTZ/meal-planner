@@ -119,7 +119,7 @@ their health check land on the same list.
 | Code | `/opt/meal-planner/current` (→ `releases/<tag>`, last 3 kept) |
 | Data (database, thumbnails, backups) | `/var/lib/meal-planner` |
 | Settings | `/etc/meal-planner/.env` |
-| Logs | `journalctl -u meal-planner -f` |
+| Logs (incl. how long each import step took: `grep 'Job '`) | `journalctl -u meal-planner -f` |
 | Status / memory use | `systemctl status meal-planner` |
 
 yt-dlp updates itself weekly (`meal-planner-ytdlp-update.timer`) because TikTok and

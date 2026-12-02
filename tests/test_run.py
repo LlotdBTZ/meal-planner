@@ -57,3 +57,22 @@ def test_run_starts_uvicorn_on_the_configured_port(monkeypatch, tmp_path):
     monkeypatch.setattr(uvicorn, "run", lambda app, **kw: started.update(app=app, **kw))
     main.run()
     assert started == {"app": "app", "host": main.LISTEN_HOST, "port": 8123, "workers": 1}
+
+
+def test_run_sends_the_apps_info_logs_to_the_journal(monkeypatch, tmp_path):
+    # Bug: only warnings reached the journal (Python's last-resort handler), so
+    # info lines such as each job step's time were dropped.
+    import logging
+
+    monkeypatch.setenv("DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("MEAL_PLANNER_ENV_FILE", str(tmp_path / "no.env"))
+    monkeypatch.setattr(main, "port_problem", lambda host, port: None)
+    monkeypatch.setattr(main, "create_app", lambda settings: "app")
+    monkeypatch.setattr(uvicorn, "run", lambda app, **kw: None)
+    app_logger = logging.getLogger("app")
+    monkeypatch.setattr(app_logger, "handlers", [])
+    monkeypatch.setattr(app_logger, "level", logging.NOTSET)
+    main.run()
+    main.run()  # a second call doesn't add a second handler (no doubled lines)
+    assert app_logger.getEffectiveLevel() == logging.INFO
+    assert len(app_logger.handlers) == 1
