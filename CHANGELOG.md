@@ -5,6 +5,8 @@ All notable changes to this project are noted here. Versions follow
 
 ## [Unreleased]
 
+## [0.24.0] - 2026-12-01
+
 ### Changed
 
 - A caption that names the ingredients but gives no amounts no longer ends the job.
@@ -482,7 +484,8 @@ First release.
 - README covering setup, the iOS share-sheet Shortcut, Instagram cookies, optional
   Tailscale HTTPS, and backup and restore.
 
-[Unreleased]: https://github.com/LlotdBTZ/meal-planner/compare/v0.23.1...HEAD
+[Unreleased]: https://github.com/LlotdBTZ/meal-planner/compare/v0.24.0...HEAD
+[0.24.0]: https://github.com/LlotdBTZ/meal-planner/compare/v0.23.1...v0.24.0
 [0.23.1]: https://github.com/LlotdBTZ/meal-planner/compare/v0.23.0...v0.23.1
 [0.23.0]: https://github.com/LlotdBTZ/meal-planner/compare/v0.22.0...v0.23.0
 [0.22.0]: https://github.com/LlotdBTZ/meal-planner/compare/v0.21.1...v0.22.0
