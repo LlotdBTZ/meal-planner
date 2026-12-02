@@ -108,7 +108,7 @@
   by hand; v0.18.0 was the first release the auto-deploy timer installed by itself, and
   it made its `meal-planner-before-v0.18.0-…` copy, so the timer's path works on the Pi.
 - **Next task:** try more real links on Haiku 5.5 at `max` (P1 below: a caption post
-  with amounts, a spoken video, and an on-screen-only video for the frames backup), then
+  with amounts, and an on-screen-only video for the frames backup), then
   the remaining iPhone checks. Then pick the next feature from
   the design doc with the owner, or the remaining P3 items.
 - **Blockers:** none.
@@ -168,9 +168,13 @@ or known weakness.
       inferred "butter" from "buttery breadcrumbs". Job 50 (same post, on v0.24.0)
       read the slideshow photos well: 14 ingredients with amounts, 8 steps, accurate
       warnings, in 114 s for two calls (photos are where Haiku was likeliest to be
-      weak; it wasn't). Still to try at `max`: a caption with amounts, a spoken video,
-      and video frames. Watch the **time per job** (max thinks
-      longest; each request gets one 180 s try) and the cost in the Claude Console
+      weak; it wasn't). Job 51 (2026-12-01 16:39, a spoken video) was read from the
+      transcript as "Garlic Ranch Sirloin Beef Tips": 6 servings, 8 ingredients all
+      with amounts (this video said them aloud, unlike jobs 43–47), 6 steps, and
+      sensible warnings (check the spoken amounts; plated sides left out), in 66 s
+      including the download and transcription (job 47 at `low`: 32 s). Still to try
+      at `max`: a caption with amounts, and video frames. Watch the **time per job**
+      (max thinks longest; each request gets one 180 s try) and the cost in the Claude Console
       (should show Haiku 5.5). If it's too slow or costly, step down with
       `CLAUDE_EFFORT=high` or `medium`; if quality drops, set
       `CLAUDE_MODEL=claude-sonnet-5-5` back. Either is a `.env` edit plus a restart.
