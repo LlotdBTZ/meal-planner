@@ -2,12 +2,24 @@
 
 ## Start here next time
 
-- **Current state (2026-12-01):** v0.24.0 is tagged (on #142's commit `422ae20`),
-  released, and running on the Pi (`/health` reports 0.24.0; the owner deployed it at
-  16:27 after a forced deploy over SSH failed because `sudo` wanted a password, which
-  kept `meal-planner-before-v0.24.0-…`. When `sudo` wants a password, wait for the
-  timer or run `sudo deploy/update.sh --auto` on the Pi. Plain `update.sh` doesn't
-  fetch, so it misses a just-pushed tag). v0.24.0 (#141) **reads past a caption that
+- **Current state (2026-12-01):** v0.24.1 is tagged (on #147's commit `9214318`),
+  released, and running on the Pi (`/health` reports 0.24.1; the owner deployed it at
+  17:02, which kept `meal-planner-before-v0.24.1-…`; verified with the app's own
+  settings: Haiku 5.5 at `max`, 32,000 tokens, one 180 s try, no warnings). Twice
+  today the timer ran seconds before a tag was pushed and a forced deploy over SSH
+  needed a `sudo` password. When it does, wait for the timer (~15 min) or run
+  `sudo deploy/update.sh --auto` on the Pi. Plain `update.sh` doesn't fetch, so it
+  misses a just-pushed tag. v0.24.1 (#146) fixes findings from a second code review
+  (#138–#145): a Claude failure reading the **transcript** no longer fails the job (it
+  goes on to the frames or keeps the caption's recipe), and one on the **caption**
+  still tries the photos, speech or frames, naming both failures if those fail too;
+  falling back to a caption with no amounts adds a warning ("The caption gives no
+  amounts, and the photos/video couldn't be read or had no recipe…"); `low`/`medium`
+  get two 90 s tries (was three 120 s), so every effort's worst case is 180 s per
+  Claude call (~9 min per job) within the Add page's ~15 min; "had no recipe
+  either" is gone where the speech never ran; and the lower-effort hint checks the
+  effort name. Not changed (owner's call): one amount counts as "has amounts".
+  v0.24.0 (#141) **reads past a caption that
   gives no amounts**: found with job 49, a TikTok photo post (tuna noodle casserole)
   whose caption named the ingredients, so the app stopped there and never read the
   photo listing every amount. Now, if no ingredient from the caption has a quantity,
@@ -98,7 +110,7 @@
   must match the host; requests with neither header pass. That replaces the `SameSite`
   cookie as CSRF protection (design 6.8). Earlier, v0.18.x bulleted the copied list
   (#95), built its text only in `app.js` (#99, #100) and added **Select all** to the
-  copy fallback box (#105). `main` is green: 565 pytest (99% coverage), 105 JS tests,
+  copy fallback box (#105). `main` is green: 576 pytest (99% coverage), 105 JS tests,
   ruff, mypy (`disallow_untyped_defs`), shellcheck, CI, CodeQL, pip-audit, gitleaks,
   zizmor. Both whole-repo code reviews are fully fixed, across v0.17.1–v0.17.5 (#81,
   #83, #86, #89, #92). Every design-doc feature is built except reordering ingredient
