@@ -6,6 +6,7 @@ import pytest
 from app.extraction import frames
 from app.extraction.frames import FfmpegFrames, frame_interval
 from app.extraction.schema import ExtractionError
+from tests.ffmpeg_helpers import require_real_ffmpeg
 
 
 class FakeRun:
@@ -86,10 +87,30 @@ def test_find_ffmpeg(monkeypatch):
     assert frames.find_ffmpeg() is None
 
 
-@pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="ffmpeg not installed")
-def test_real_ffmpeg_extracts_frames(tmp_path):
+@pytest.fixture
+def real_ffmpeg():
+    return require_real_ffmpeg()
+
+
+def test_require_real_ffmpeg_returns_the_path_when_installed():
+    assert require_real_ffmpeg(lambda name: "/usr/bin/ffmpeg", {}) == "/usr/bin/ffmpeg"
+
+
+def test_require_real_ffmpeg_skips_when_missing():
+    with pytest.raises(pytest.skip.Exception):
+        require_real_ffmpeg(lambda name: None, {})
+
+
+def test_require_real_ffmpeg_fails_when_missing_but_required():
+    # CI sets REQUIRE_FFMPEG on the job that installs it, so a lost install
+    # fails the run instead of quietly skipping the real-ffmpeg tests.
+    with pytest.raises(pytest.fail.Exception, match="REQUIRE_FFMPEG"):
+        require_real_ffmpeg(lambda name: None, {"REQUIRE_FFMPEG": "1"})
+
+
+def test_real_ffmpeg_extracts_frames(tmp_path, real_ffmpeg):
     # Only runs where ffmpeg exists (e.g. the Pi); makes a 6 s test clip locally.
-    ffmpeg = shutil.which("ffmpeg")
+    ffmpeg = real_ffmpeg
     video = tmp_path / "clip.mp4"
     subprocess.run(  # noqa: S603 - test-only, fixed arguments
         [ffmpeg, "-loglevel", "error", "-f", "lavfi", "-i", "testsrc=duration=6:size=320x240"]
@@ -147,9 +168,8 @@ def test_shrink_images_with_no_usable_photo_is_an_error(tmp_path):
         FfmpegFrames("ffmpeg", run=run).shrink_images([photo], tmp_path / "small")
 
 
-@pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="ffmpeg not installed")
-def test_real_ffmpeg_shrinks_a_photo(tmp_path):
-    ffmpeg = shutil.which("ffmpeg")
+def test_real_ffmpeg_shrinks_a_photo(tmp_path, real_ffmpeg):
+    ffmpeg = real_ffmpeg
     big = tmp_path / "photo-001.jpg"
     subprocess.run(  # noqa: S603 - test-only, fixed arguments
         [ffmpeg, "-loglevel", "error", "-f", "lavfi", "-i", "testsrc=size=2160x2880"]
