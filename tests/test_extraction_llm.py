@@ -67,7 +67,7 @@ def test_effort_defaults_to_low_with_the_usual_limits():
     [call] = messages.calls
     assert call["output_config"]["effort"] == "low"
     assert call["max_tokens"] == 16000
-    assert call["timeout"] == 120.0
+    assert call["timeout"] == 90.0
 
 
 @pytest.mark.parametrize("effort", ["high", "xhigh", "max"])
@@ -82,12 +82,32 @@ def test_higher_effort_gets_room_to_think(effort):
     assert call["timeout"] == 180.0
 
 
-@pytest.mark.parametrize("effort, retries", [("low", 2), ("medium", 2), ("high", 0), ("max", 0)])
+@pytest.mark.parametrize("effort, retries", [("low", 1), ("medium", 1), ("high", 0), ("max", 0)])
 def test_long_efforts_are_not_retried_after_a_timeout(effort, retries):
     # Bug (code review): at max, a 300 s call retried twice could run ~15 minutes,
     # past the Add page's wait, with later jobs stuck behind it. A video can make
     # up to three Claude calls, so each long one gets a single 180 s try.
     assert ClaudeExtractor("k", effort=effort).client.max_retries == retries
+
+
+def test_every_effort_keeps_a_job_within_the_add_pages_wait():
+    # Bug (second review): low/medium still had 120 s x 3 tries = 6 min per call,
+    # so three calls could take ~18 min. Every effort now has the same worst case.
+    from app.extraction.llm import EFFORT_LIMITS
+
+    for limits in EFFORT_LIMITS.values():
+        assert limits.timeout * (limits.retries + 1) <= 180.0
+
+
+def test_the_lower_effort_hint_follows_the_effort_not_the_limits_object(monkeypatch):
+    # Bug (second review): the hint compared the limits object itself, so giving
+    # "high" its own (equal) limits silently dropped it.
+    from app.extraction import llm
+
+    monkeypatch.setitem(llm.EFFORT_LIMITS, "high", llm.Limits(32000, 180.0, 0))
+    client, _ = fake_client("{}", "max_tokens")
+    with pytest.raises(ExtractionError, match="ran out of room.*CLAUDE_EFFORT"):
+        ClaudeExtractor("k", effort="high", client=client).extract("caption")
 
 
 def test_effort_levels_match_the_settings():

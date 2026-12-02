@@ -5,6 +5,20 @@ All notable changes to this project are noted here. Versions follow
 
 ## [Unreleased]
 
+### Fixed
+
+- If Claude fails while reading a transcript (for example a timeout at high effort),
+  the job no longer fails: it goes on to the on-screen text, or keeps the caption's
+  recipe. If Claude fails on the caption itself, the photos, speech or on-screen
+  text are still tried.
+- When a recipe comes only from a caption with no amounts because the photos or
+  video couldn't add to it, it now says so in a warning.
+- At low and medium effort, each Claude request gets two 90-second tries (was three
+  2-minute ones), so a long video can't outlast the Add page's 15-minute wait at
+  any effort.
+- An error no longer says the on-screen text had no recipe "either" when the speech
+  was never read.
+
 ## [0.24.0] - 2026-12-01
 
 ### Changed

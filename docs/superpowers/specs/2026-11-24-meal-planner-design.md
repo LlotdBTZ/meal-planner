@@ -294,9 +294,12 @@ but it was never built; it can follow later if it's missed.
 3a. **A caption with no amounts:** if the caption's recipe has no quantity for
    any ingredient, carry on as if it had none (the photos, or steps 4 and 4a),
    because the amounts are often in the photos, the speech or on screen. If
-   those find no recipe, fail, or aren't set up, keep the caption's recipe; this
-   never turns a result into an error. For a video, a transcript recipe ends it
-   even without amounts (spoken recipes rarely give them).
+   those find no recipe, fail, or aren't set up, keep the caption's recipe, with
+   a warning that the post couldn't add the amounts; this never turns a result
+   into an error. For a video, a transcript recipe ends it even without amounts
+   (spoken recipes rarely give them). If Claude fails on the caption itself (e.g.
+   a timeout), carry on as if it had no recipe when there's something else to
+   read, and name both failures if that fails too.
 4. **Audio pass (only if step 3 found no ingredients or no amounts, and a
    transcription key is set):** yt-dlp downloads the audio-only stream (no ffmpeg conversion;
    m4a/mp4 audio is accepted by transcription APIs). Send to the transcription
