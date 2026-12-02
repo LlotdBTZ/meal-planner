@@ -140,9 +140,21 @@ def port_problem(host: str, port: int) -> str | None:
     return None
 
 
+def configure_logging() -> None:
+    """Send the app's own info lines (e.g. each job step's time) to stderr, which
+    systemd puts in the journal. Without a handler, Python only prints warnings."""
+    app_logger = logging.getLogger("app")
+    app_logger.setLevel(logging.INFO)
+    if not app_logger.handlers:
+        handler = logging.StreamHandler()
+        handler.setFormatter(logging.Formatter("%(levelname)s %(name)s: %(message)s"))
+        app_logger.addHandler(handler)
+
+
 def run() -> None:
     import uvicorn
 
+    configure_logging()
     settings = get_settings()
     if problem := port_problem(LISTEN_HOST, settings.port):
         raise SystemExit(problem)  # printed to stderr (the journal), exit status 1

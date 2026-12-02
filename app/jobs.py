@@ -158,6 +158,34 @@ def prune_unused_thumbnails(
     return removed
 
 
+class StageTimer:
+    """Logs how long each step of a job took, and the whole job, so the journal
+    shows what's slow (e.g. "Job 7: Reading the caption… took 41.0 s")."""
+
+    def __init__(self, job_id: int, clock: Callable[[], float] = time.monotonic) -> None:
+        self.job_id = job_id
+        self.clock = clock
+        self.started = clock()
+        self._stage: str | None = None
+        self._stage_started = self.started
+
+    def _end_stage(self, now: float) -> None:
+        if self._stage is not None:
+            took = now - self._stage_started
+            log.info("Job %s: %s took %.1f s", self.job_id, self._stage, took)
+
+    def stage(self, name: str) -> None:
+        now = self.clock()
+        self._end_stage(now)
+        self._stage, self._stage_started = name, now
+
+    def finish(self, outcome: str) -> None:
+        now = self.clock()
+        self._end_stage(now)
+        self._stage = None
+        log.info("Job %s %s in %.1f s", self.job_id, outcome, now - self.started)
+
+
 class JobWorker:
     def __init__(self, db_path: Path, runner: Runner) -> None:
         self.db_path = db_path
@@ -207,16 +235,21 @@ class JobWorker:
         if job is None:
             return
         _update(conn, job_id, status="running")
+        timer = StageTimer(job_id)
 
         def on_stage(stage: str) -> None:
+            timer.stage(stage)
             _update(conn, job_id, stage=stage)
 
         try:
             draft = self.runner(job.source, on_stage)
         except ExtractionError as e:
+            timer.finish("failed")
             _update(conn, job_id, status="failed", error=str(e))
         except Exception:
+            timer.finish("failed")
             log.exception("Extraction job %s failed", job_id)
             _update(conn, job_id, status="failed", error=GENERIC_ERROR)
         else:
+            timer.finish("done")
             _update(conn, job_id, status="done", result_json=json.dumps(draft.to_dict()))
