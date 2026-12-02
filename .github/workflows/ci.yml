@@ -21,6 +21,12 @@ jobs:
       matrix:
         # 3.11 = Raspberry Pi OS Bookworm; latest to catch upcoming breakage
         python-version: ["3.11", "3.13"]
+        # Which job installs ffmpeg and must run the real-ffmpeg tests. Keep it
+        # on the Pi's Python when that changes (an unmatched entry here would
+        # add a third job rather than drop the tests).
+        include:
+          - python-version: "3.11"
+            ffmpeg: true
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -38,10 +44,14 @@ jobs:
       # weekly, so test against the latest release too (see CLAUDE.md).
       - run: pip install yt-dlp
       # The Pi's ffmpeg (deploy/install.sh), so the real frame-extraction tests run.
-      # Only on 3.11 (the Pi's Python): it's the slowest step (~20 s) and once hung
-      # for 11 minutes; on 3.13 those two tests skip and everything else runs.
-      - if: matrix.python-version == '3.11'
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+      # Only on the ffmpeg job: it's the slowest step (~20 s) and once hung for
+      # 11 minutes, hence the timeout and retries; elsewhere those two tests skip
+      # and everything else runs.
+      - if: matrix.ffmpeg
+        timeout-minutes: 5
+        run: |
+          sudo apt-get update -qq -o Acquire::Retries=3
+          sudo apt-get install -y -qq -o Acquire::Retries=3 ffmpeg
       - name: Lock files match pyproject.toml
         if: matrix.python-version == '3.11'
         run: |
@@ -52,6 +62,9 @@ jobs:
       - run: ruff format --check .
       - run: mypy
       - run: pytest -q --cov --cov-report=term
+        env:
+          # Fail, not skip, the real-ffmpeg tests if the install above went missing.
+          REQUIRE_FFMPEG: ${{ matrix.ffmpeg && '1' || '' }}
 
   js:
     name: js
