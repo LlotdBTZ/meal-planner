@@ -5,6 +5,24 @@ All notable changes to this project are noted here. Versions follow
 
 ## [Unreleased]
 
+## [0.25.0] - 2026-12-09
+
+### Added
+
+- Add a recipe from photos of it: a cookbook page, a recipe card, a magazine. On the
+  Add page, **Add photos** takes or picks up to 4 photos (for a recipe across two
+  pages, or a card's front and back). Anything typed in the box is sent with them
+  as a note ("only the sauce", "serves 6"). The phone shrinks the photos before
+  sending them, so it works on plain LAN HTTP and needs nothing new on the Pi. The
+  first photo becomes the recipe's picture, and the review page warns you to check
+  the amounts. Each import is one Claude request with the photos.
+
+### Changed
+
+- The app refuses a request body that's too big before reading it: about 12 MB for
+  an import, 1 MB for any other form (far more than a recipe needs), with a
+  plain-English message. A body sent without a length is refused too.
+
 ## [0.24.2] - 2026-12-02
 
 ### Added
@@ -514,7 +532,8 @@ First release.
 - README covering setup, the iOS share-sheet Shortcut, Instagram cookies, optional
   Tailscale HTTPS, and backup and restore.
 
-[Unreleased]: https://github.com/LlotdBTZ/meal-planner/compare/v0.24.2...HEAD
+[Unreleased]: https://github.com/LlotdBTZ/meal-planner/compare/v0.25.0...HEAD
+[0.25.0]: https://github.com/LlotdBTZ/meal-planner/compare/v0.24.2...v0.25.0
 [0.24.2]: https://github.com/LlotdBTZ/meal-planner/compare/v0.24.1...v0.24.2
 [0.24.1]: https://github.com/LlotdBTZ/meal-planner/compare/v0.24.0...v0.24.1
 [0.24.0]: https://github.com/LlotdBTZ/meal-planner/compare/v0.23.1...v0.24.0
