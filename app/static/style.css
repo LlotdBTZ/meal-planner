@@ -287,6 +287,7 @@ button:disabled:active { transform: none; }
 .photo-pick input:focus-visible + .photo-button { outline: 3px solid var(--focus); outline-offset: 2px; }
 .photo-count { margin: -0.4rem 0 0; font-weight: 600; }
 .photo-count:empty { display: none; }
+.photo-error { margin: -0.4rem 0 0; }
 /* Progress while a recipe is fetched: one row per step. The marker is a spinner for the
    current step, a tick when done, a cross where it failed: shape, not just colour.
    `content: "✓" / ""` keeps the mark out of screen readers; the plain line before it

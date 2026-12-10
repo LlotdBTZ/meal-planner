@@ -437,6 +437,8 @@ def test_add_page_photo_picker(client):
     assert re.search(r'<label for="photos"[^>]*>\s*<svg aria-hidden="true"', body)
     assert 'id="photo-count" data-photo-count aria-live="polite"></p>' in body
     assert "data-photos-clear hidden>Remove photos</button>" in body
+    # Its errors show by the picker (#161 review), not under Get recipe.
+    assert '<p class="error photo-error" role="alert" data-photo-error hidden></p>' in body
 
 
 def test_add_page_has_an_empty_progress_list(client):

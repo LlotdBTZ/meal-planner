@@ -280,6 +280,14 @@ class JobWorker:
                 log.exception("Job %s crashed the worker loop", job_id)
 
     def run_job(self, job_id: int) -> None:
+        try:
+            self._run_job(job_id)
+        finally:
+            # Whatever happened (even a job that vanished, or a locked database), the
+            # upload can go: the recipe's picture is a copy, in thumbnails.
+            shutil.rmtree(self._photo_dir(job_id), ignore_errors=True)
+
+    def _run_job(self, job_id: int) -> None:
         conn = self.conn
         job = get_job(conn, job_id)
         if job is None:
@@ -303,6 +311,3 @@ class JobWorker:
         else:
             timer.finish("done")
             _update(conn, job_id, status="done", result_json=json.dumps(draft.to_dict()))
-        finally:
-            # The recipe's picture is a copy (in thumbnails), so the upload can go.
-            shutil.rmtree(self._photo_dir(job_id), ignore_errors=True)

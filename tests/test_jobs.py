@@ -1,5 +1,6 @@
 import json
 import os
+import sqlite3
 import threading
 import time
 
@@ -411,3 +412,24 @@ def test_clear_uploads(tmp_path):
     jobs.clear_uploads(uploads)
     assert not uploads.exists()
     jobs.clear_uploads(uploads)  # nothing there is fine
+
+
+def test_photos_are_deleted_even_if_the_job_never_starts(db_path, conn, tmp_path, monkeypatch):
+    # Code review of #161: marking the job running can fail (database locked), and a
+    # job can vanish (pruned) before it runs; neither may leave its photos on disk.
+    uploads = tmp_path / "uploads"
+    worker = jobs.JobWorker(db_path, ok_runner, uploads)
+    gone = worker.submit(conn, "", [JPEG])
+    conn.execute("DELETE FROM extraction_jobs WHERE id = ?", (gone,))
+    worker.run_job(gone)
+    assert not (uploads / f"job-{gone}").exists()
+
+    locked = worker.submit(conn, "", [JPEG])
+
+    def locked_update(*args, **kwargs):
+        raise sqlite3.OperationalError("database is locked")
+
+    monkeypatch.setattr(jobs, "_update", locked_update)
+    with pytest.raises(sqlite3.OperationalError):
+        worker.run_job(locked)
+    assert not (uploads / f"job-{locked}").exists()

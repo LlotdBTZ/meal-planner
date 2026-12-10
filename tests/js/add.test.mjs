@@ -360,14 +360,15 @@ function photoPage({ fetch } = {}) {
   const input = new FakeElement({ attrs: { type: "file" } });
   const clear = new FakeElement({ hidden: true });
   const count = new FakeElement();
+  const photoError = new FakeElement({ hidden: true });
   const page = addPage({
     fetch,
     extra: { "[data-photos]": input, "[data-photos-clear]": clear },
-    extraElements: { "[data-photo-count]": count },
+    extraElements: { "[data-photo-count]": count, "[data-photo-error]": photoError },
   });
   // Without photos chosen, a browser's FormData still has an empty file for the input.
   page.form.formData = [["source", "serves 6"], ["photos", "empty file"]];
-  return { ...page, input, clear, count };
+  return { ...page, input, clear, count, photoError };
 }
 
 async function choose(page, files) {
@@ -385,16 +386,19 @@ test("choosing photos says how many, makes the text a note, and offers Remove", 
   assert.equal(page.box.required, false);
 });
 
-test("more than four photos are refused and none are kept", async () => {
+test("more than four photos are refused, by the picker, and none are kept", async () => {
+  // Code review of #161: the error shows next to the picker (design 6.2.3), not in
+  // the page's error line under Get recipe.
   const page = photoPage();
   await choose(page, ["a", "b", "c", "d", "e"]);
-  assert.equal(page.error.textContent, "Choose at most 4 photos.");
-  assert.equal(page.error.hidden, false);
+  assert.equal(page.photoError.textContent, "Choose at most 4 photos.");
+  assert.equal(page.photoError.hidden, false);
+  assert.equal(page.error.hidden, true);
   assert.equal(page.count.textContent, "");
   assert.equal(page.input.value, "");
   assert.equal(page.box.required, true);
   await choose(page, ["a"]); // a good choice clears the error
-  assert.equal(page.error.hidden, true);
+  assert.equal(page.photoError.hidden, true);
 });
 
 test("Remove photos clears them and puts focus back on the picker", async () => {
@@ -449,10 +453,12 @@ function shrinkFakes({ width, height, blob = "jpeg", decodes = true }) {
   class Image { decode() { return decodes ? Promise.resolve() : Promise.reject(new Error("bad")); } get naturalWidth() { return width; } get naturalHeight() { return height; } }
   const URL = { createObjectURL: () => "blob:1", revokeObjectURL: (u) => log.revoked.push(u) };
   const canvas = {
+    width: 0,
+    height: 0,
     getContext: () => ({ drawImage: (img, x, y, w, h) => { log.drawn = [w, h]; } }),
     toBlob: (cb, type, quality) => { log.toBlob = [type, quality]; cb(blob); },
   };
-  return { globals: { Image, URL }, createElement: () => canvas, log };
+  return { globals: { Image, URL }, createElement: () => canvas, log, canvas };
 }
 
 test("shrinkPhoto fits the long side to 1568 px and saves a JPEG", async () => {
@@ -462,6 +468,8 @@ test("shrinkPhoto fits the long side to 1568 px and saves a JPEG", async () => {
   assert.deepEqual(fakes.log.drawn, [1176, appConst("PHOTO_MAX_SIDE")]);
   assert.deepEqual(fakes.log.toBlob, ["image/jpeg", appConst("PHOTO_QUALITY")]);
   assert.deepEqual(fakes.log.revoked, ["blob:1"]);
+  // The canvas's pixels are let go at once (#161 review), not when it's collected.
+  assert.deepEqual([fakes.canvas.width, fakes.canvas.height], [0, 0]);
 });
 
 test("shrinkPhoto never enlarges a small photo", async () => {
@@ -475,4 +483,41 @@ test("shrinkPhoto rejects a photo it can't read or save, and still lets go of it
     await assert.rejects(loadApp(fakes).app.shrinkPhoto("file"));
     assert.deepEqual(fakes.log.revoked, ["blob:1"]);
   }
+});
+
+test("with photos chosen, the label calls the text a note, not a link", async () => {
+  // Code review of #161: a link typed next to photos is never fetched, so the label
+  // mustn't say "TikTok video".
+  const page = photoPage();
+  page.box.value = "https://www.tiktok.com/@chef/video/1";
+  await page.box.dispatch("input");
+  assert.equal(page.label.textContent, "TikTok video");
+  await choose(page, ["a"]);
+  assert.equal(page.label.textContent, "Note sent with the photos");
+  page.box.value = "";
+  await page.box.dispatch("input");
+  assert.equal(page.label.textContent, "");
+  page.box.value = "https://www.tiktok.com/@chef/video/1";
+  await page.clear.dispatch("click");
+  assert.equal(page.label.textContent, "TikTok video");
+});
+
+test("photos are shrunk one at a time, so a phone never holds several full-size", async () => {
+  // Code review of #161: four 48 MP photos decoded at once can run Safari out of memory.
+  const sent = [];
+  const page = photoPage({ fetch: async (url, opts) => { sent.push(opts.body); return { ok: false, status: 400, json: async () => ({}) }; } });
+  let busy = 0;
+  let most = 0;
+  page.app.shrinkPhoto = async (file) => {
+    busy += 1;
+    most = Math.max(most, busy);
+    await new Promise((r) => setImmediate(r));
+    busy -= 1;
+    return `small ${file}`;
+  };
+  await choose(page, ["a", "b", "c"]);
+  await page.form.dispatch("submit");
+  for (let i = 0; i < 5; i += 1) await page.flush();
+  assert.equal(most, 1);
+  assert.deepEqual(sent[0].getAll("photos").map((p) => p.blob), ["small a", "small b", "small c"]);
 });

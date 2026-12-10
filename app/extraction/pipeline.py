@@ -151,10 +151,9 @@ class Pipeline:
             "The images are photos of a recipe (e.g. a cookbook page or a recipe card), "
             "in order, taken by the person adding it."
         )
-        if note:
-            text += f"\n\nTheir note:\n{note}"
+        # The note is the user's own words: sent outside <source>, so Claude follows it.
         draft = self._require_recipe(
-            self.extractor.extract(text, images=photos), YOUR_PHOTOS_NO_RECIPE
+            self.extractor.extract(text, images=photos, note=note), YOUR_PHOTOS_NO_RECIPE
         )
         draft.warnings.append(YOUR_PHOTOS_WARNING)
         draft.thumbnail_path = self._copy_photo(photos[0])

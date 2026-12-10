@@ -27,11 +27,12 @@ NONE = RecipeDraft(found_recipe=False)
 
 class FakeExtractor:
     def __init__(self, *results):
-        self.results, self.inputs, self.images = list(results), [], []
+        self.results, self.inputs, self.images, self.notes = list(results), [], [], []
 
-    def extract(self, text, images=()):
+    def extract(self, text, images=(), note=""):
         self.inputs.append(text)
         self.images.append(list(images))
+        self.notes.append(note)
         result = self.results.pop(0)
         if isinstance(result, Exception):  # Claude failed (e.g. timed out)
             raise result
@@ -168,7 +169,7 @@ def test_photos_of_a_recipe_go_to_claude_in_order(tmp_path):
     draft = make(tmp_path, ex).run("", stages.append, photos)
     assert draft.name == "Shrimp"
     assert ex.images == [photos]
-    assert "photos of a recipe" in ex.inputs[0] and "note" not in ex.inputs[0]
+    assert "photos of a recipe" in ex.inputs[0] and ex.notes == [""]
     assert stages == ["Reading the photos…"]
     assert draft.warnings == [YOUR_PHOTOS_WARNING]
     assert draft.source_url is None and draft.platform is None
@@ -182,7 +183,9 @@ def test_photos_carry_the_typed_note_and_never_fetch_it(tmp_path):
         " https://www.tiktok.com/@a/video/1 ", photos=recipe_photos(tmp_path)
     )
     assert fetcher.urls == [] and fetcher.thumbnail_requests == []
-    assert ex.inputs[0].endswith("Their note:\nhttps://www.tiktok.com/@a/video/1")
+    # The note goes to Claude as the user's own words, not inside the source (#161 review).
+    assert ex.notes == ["https://www.tiktok.com/@a/video/1"]
+    assert "tiktok" not in ex.inputs[0]
 
 
 def test_first_photo_becomes_the_recipe_picture(tmp_path):

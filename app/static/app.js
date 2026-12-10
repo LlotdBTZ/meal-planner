@@ -477,6 +477,9 @@ async function shrinkPhoto(file, maxSide = PHOTO_MAX_SIDE) {
     canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
     canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
     const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", PHOTO_QUALITY));
+    // Let go of the canvas's pixels now: iOS Safari caps the total canvas memory.
+    canvas.width = 0;
+    canvas.height = 0;
     if (!blob) throw new Error("the photo couldn't be saved as JPEG");
     return blob;
   } finally {
@@ -490,12 +493,14 @@ function photoCountText(count) {
   return `${photos} chosen. Anything typed above is sent with them as a note.`;
 }
 
-// The file picker, its count line and Remove photos. Returns the chosen files, live, so
-// start() can send them; with no picker on the page there are never any.
-function initPhotoPicker(form, error) {
+// The file picker, its count line, its error line and Remove photos. Returns the chosen
+// files, live, so start() can send them; with no picker on the page there are never
+// any. `onChange` runs when photos are chosen or removed (the link label uses it).
+function initPhotoPicker(form, onChange = () => {}) {
   const input = form.querySelector("[data-photos]");
   if (!input) return () => [];
   const count = document.querySelector("[data-photo-count]");
+  const error = document.querySelector("[data-photo-error]");
   const clear = form.querySelector("[data-photos-clear]");
   const box = form.querySelector("textarea[name=source]");
   let chosen = [];
@@ -504,6 +509,10 @@ function initPhotoPicker(form, error) {
     count.textContent = photoCountText(chosen.length);
     clear.hidden = chosen.length === 0;
     box.required = chosen.length === 0; // with photos, the text is an optional note
+    // The link label reads this: the text is a note, never fetched (#161 review).
+    if (chosen.length) box.dataset.note = "";
+    else delete box.dataset.note;
+    onChange();
   }
 
   input.addEventListener("change", () => {
@@ -530,11 +539,14 @@ function initPhotoPicker(form, error) {
 
 // What Get recipe sends: the form's text, and the chosen photos shrunk. The file
 // input's own entry is dropped (without photos the browser would send an empty file).
+// One photo at a time: four full-size camera photos decoded at once (up to ~200 MB
+// each) can run iOS Safari out of memory.
 async function jobBody(form, photos) {
   const body = new FormData(form);
   body.delete("photos");
-  const shrunk = await Promise.all(photos.map((file) => shrinkPhoto(file)));
-  shrunk.forEach((blob, i) => body.append("photos", blob, `photo-${i + 1}.jpg`));
+  for (const [i, file] of photos.entries()) {
+    body.append("photos", await shrinkPhoto(file), `photo-${i + 1}.jpg`);
+  }
   return body;
 }
 
@@ -547,7 +559,8 @@ function initAdd() {
   const hint = document.querySelector("[data-progress-hint]");
   const error = document.querySelector("[data-error]");
   const button = form.querySelector("button[type=submit]"); // not Paste, which comes first
-  const chosenPhotos = initPhotoPicker(form, error);
+  const updateKind = initSourceHelpers(form);
+  const chosenPhotos = initPhotoPicker(form, updateKind);
 
   // The steps grow as the server reports stages (design 6.1): which ones happen depends
   // on the post (e.g. the video is only listened to if the caption has no recipe), so
@@ -642,7 +655,6 @@ function initAdd() {
   }
 
   form.addEventListener("submit", (event) => { event.preventDefault(); start(); });
-  initSourceHelpers(form);
   if (form.hasAttribute("data-autostart")) start();
 }
 
@@ -687,7 +699,9 @@ function initSourceHelpers(form) {
   const shareTextMax = Number(label.dataset.shareTextMax) || 0;
 
   function update() {
-    const kind = sourceKind(box.value, linkKinds, shareTextMax);
+    // With photos chosen the text is sent as a note with them (design 6.2.3).
+    const note = box.dataset.note !== undefined;
+    const kind = note ? (box.value.trim() ? "Note sent with the photos" : "") : sourceKind(box.value, linkKinds, shareTextMax);
     // Only touch the live region when the kind changes, so typing isn't re-announced.
     if (label.textContent !== kind) label.textContent = kind;
   }
@@ -695,7 +709,7 @@ function initSourceHelpers(form) {
   update();
 
   // Reading the clipboard needs a secure context (HTTPS); otherwise long-press to paste.
-  if (!navigator.clipboard?.readText) return;
+  if (!navigator.clipboard?.readText) return update;
   paste.hidden = false;
   paste.addEventListener("click", async () => {
     let text = "";
@@ -704,6 +718,7 @@ function initSourceHelpers(form) {
     box.value = text.trim();
     update();
   });
+  return update;
 }
 
 initAdd();

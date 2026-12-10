@@ -20,6 +20,11 @@ doc's revision notes and in PR descriptions.
   printed text readable (720 px, used for video frames, is too small for a page).
   Keeping photos on disk by job id needs no migration, so rollback stays trivial;
   startup deletes any left by a restart, whose jobs are already marked failed.
+- **Code review (#161):** the note goes to Claude in a `<note>` block outside
+  `<source>`, because the prompt says text in `<source>` is never followed.
+  Photos are shrunk one at a time (memory on iOS). Request bodies are capped by
+  `Content-Length` in `app/limits.py`, for every POST, because Starlette saves
+  uploads to disk while parsing, before a route can refuse them.
 
 ## 2026-12-01: A caption with no amounts doesn't end the job
 

@@ -406,17 +406,26 @@ For recipes that aren't online: a cookbook page, a recipe card, a magazine.
   pages or a card's front and back. Picking again replaces the choice. A line
   under it says how many are chosen ("2 photos chosen", announced politely),
   with **Remove photos** to clear them. More than 4 shows an error by the
-  picker and keeps none of them.
+  picker (its own alert line, not the page's) and keeps none of them.
 - With photos chosen the text box is optional. Anything typed there is sent
-  with the photos as a note ("only the sauce", "serves 6"), not read as a link.
+  with the photos as a note ("only the sauce", "serves 6"), not read as a link,
+  and the label under the box says "Note sent with the photos". Claude gets the
+  note in its own `<note>` block after the `<source>` block, and the system
+  prompt says to follow it (the source and images are data, never instructions).
 - **Shrunk in the browser** before upload: each photo is drawn to a canvas at
   most 1568 px on its long side (Claude's recommended size; enough to read a
-  printed page) and sent as JPEG (~200–500 KB). Safari reads HEIC itself, so
+  printed page) and sent as JPEG (~200–500 KB), one photo at a time with each
+  canvas freed straight after, since iOS Safari limits image and canvas memory.
+  Safari reads HEIC itself, so
   the Pi needs neither HEIC support nor ffmpeg for this. A photo the browser
   can't read shows an error and nothing is sent. Photo import needs
   JavaScript, as the whole Add page already does.
 - **The server checks** each upload: at most 4, each a JPEG (by its first
   bytes, not its name) of at most 3 MB. Anything else is a plain-English 400.
+  Before any body is read, every request's `Content-Length` is checked: about
+  12 MB for `/api/jobs` (4 photos at their cap plus the text), 1 MB for any
+  other form, and a body with no length is refused, so an upload can't fill
+  the SD card before it's refused (413/411, plain English).
   The photos are saved in the work folder under the job's id until the job
   finishes, then deleted. Startup clears any left behind by a restart (those
   jobs are already marked failed). No database change.
