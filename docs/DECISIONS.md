@@ -5,6 +5,27 @@ Significant design and architecture decisions, newest first. The design doc
 this log says *why* it was built that way. Earlier decisions are recorded in the design
 doc's revision notes and in PR descriptions.
 
+## 2026-12-09: Photos of a recipe are shrunk in the browser and kept per job on disk
+
+- **Decision:** The Add page takes up to 4 photos (owner's choice). app.js draws each
+  to a canvas at most 1568 px on its long side and uploads JPEGs; the server checks
+  count, JPEG bytes and a 3 MB cap, keeps them in `work/uploads/job-<id>/` until the
+  job ends, and sends them to Claude in one request. The first photo becomes the
+  recipe's picture (owner's choice). No database change.
+- **Alternatives:** Shrink on the Pi with ffmpeg. One photo only. No picture. Store the
+  photos in SQLite, or add a column naming them.
+- **Rationale:** iPhone photos are 3-5 MB and often HEIC. The Pi's ffmpeg (Debian
+  bookworm, 5.1) can't read HEIC, but Safari can, and shrinking first keeps uploads
+  (~300 KB) and Pi memory small. 1568 px is Claude's recommended long side and keeps
+  printed text readable (720 px, used for video frames, is too small for a page).
+  Keeping photos on disk by job id needs no migration, so rollback stays trivial;
+  startup deletes any left by a restart, whose jobs are already marked failed.
+- **Code review (#161):** the note goes to Claude in a `<note>` block outside
+  `<source>`, because the prompt says text in `<source>` is never followed.
+  Photos are shrunk one at a time (memory on iOS). Request bodies are capped by
+  `Content-Length` in `app/limits.py`, for every POST, because Starlette saves
+  uploads to disk while parsing, before a route can refuse them.
+
 ## 2026-12-01: A caption with no amounts doesn't end the job
 
 - **Decision:** If the caption's recipe has no quantity for any ingredient, carry on.

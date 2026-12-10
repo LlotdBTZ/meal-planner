@@ -13,7 +13,7 @@ const KINDS = [
 const SHARE_TEXT_MAX = 200; // platforms.MAX_SHARE_TEXT, rendered as data-share-text-max
 
 /** The Add page's form, laid out like add.html: Paste is the form's first button. */
-function addPage({ navigator = {}, source = "", fetch } = {}) {
+function addPage({ navigator = {}, source = "", fetch, extra = {}, extraElements = {} } = {}) {
   const box = new FakeElement({ value: source });
   const label = new FakeElement();
   label.dataset.linkKinds = JSON.stringify(KINDS);
@@ -28,6 +28,7 @@ function addPage({ navigator = {}, source = "", fetch } = {}) {
       "[data-paste]": paste,
       button: paste,
       "button[type=submit]": submit,
+      ...extra,
     },
   });
   const progress = new FakeElement({ hidden: true });
@@ -40,6 +41,7 @@ function addPage({ navigator = {}, source = "", fetch } = {}) {
     "[data-progress-steps]": stepsList,
     "[data-progress-hint]": hint,
     "[data-error]": error,
+    ...extraElements,
   };
   const page = loadApp({ elements, navigator, fetch });
   return { ...page, form, box, label, paste, submit, progress, stepsList, hint, error };
@@ -350,4 +352,172 @@ test("no connection at all when starting is still blamed on the Wi-Fi", async ()
   await page.form.dispatch("submit");
   await page.flush();
   assert.equal(page.error.textContent, "Couldn't reach the app. Check your Wi-Fi and try again.");
+});
+
+// --- Photos of a recipe (design 6.2.3) ---------------------------------------------------
+/** The Add page with its photo picker; the form's own fields come from `formData`. */
+function photoPage({ fetch } = {}) {
+  const input = new FakeElement({ attrs: { type: "file" } });
+  const clear = new FakeElement({ hidden: true });
+  const count = new FakeElement();
+  const photoError = new FakeElement({ hidden: true });
+  const page = addPage({
+    fetch,
+    extra: { "[data-photos]": input, "[data-photos-clear]": clear },
+    extraElements: { "[data-photo-count]": count, "[data-photo-error]": photoError },
+  });
+  // Without photos chosen, a browser's FormData still has an empty file for the input.
+  page.form.formData = [["source", "serves 6"], ["photos", "empty file"]];
+  return { ...page, input, clear, count, photoError };
+}
+
+async function choose(page, files) {
+  page.input.files = files;
+  await page.input.dispatch("change");
+}
+
+test("choosing photos says how many, makes the text a note, and offers Remove", async () => {
+  const page = photoPage();
+  await choose(page, ["a"]);
+  assert.equal(page.count.textContent, "1 photo chosen. Anything typed above is sent with them as a note.");
+  await choose(page, ["a", "b"]);
+  assert.match(page.count.textContent, /^2 photos chosen\./);
+  assert.equal(page.clear.hidden, false);
+  assert.equal(page.box.required, false);
+});
+
+test("more than four photos are refused, by the picker, and none are kept", async () => {
+  // Code review of #161: the error shows next to the picker (design 6.2.3), not in
+  // the page's error line under Get recipe.
+  const page = photoPage();
+  await choose(page, ["a", "b", "c", "d", "e"]);
+  assert.equal(page.photoError.textContent, "Choose at most 4 photos.");
+  assert.equal(page.photoError.hidden, false);
+  assert.equal(page.error.hidden, true);
+  assert.equal(page.count.textContent, "");
+  assert.equal(page.input.value, "");
+  assert.equal(page.box.required, true);
+  await choose(page, ["a"]); // a good choice clears the error
+  assert.equal(page.photoError.hidden, true);
+});
+
+test("Remove photos clears them and puts focus back on the picker", async () => {
+  const page = photoPage();
+  await choose(page, ["a", "b"]);
+  await page.clear.dispatch("click");
+  assert.equal(page.count.textContent, "");
+  assert.equal(page.clear.hidden, true);
+  assert.equal(page.box.required, true);
+  assert.equal(page.input.value, "");
+  assert.equal(page.input.focused, true);
+});
+
+test("Get recipe sends the photos shrunk, in order, with the note", async () => {
+  const sent = [];
+  const page = photoPage({ fetch: async (url, opts) => { sent.push(opts.body); return { ok: false, status: 400, json: async () => ({ detail: "x" }) }; } });
+  page.app.shrinkPhoto = async (file) => `small ${file}`;
+  await choose(page, ["a", "b"]);
+  await page.form.dispatch("submit");
+  await page.flush();
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].getAll("source")[0], "serves 6");
+  assert.deepEqual(JSON.parse(JSON.stringify(sent[0].getAll("photos"))), [
+    { blob: "small a", filename: "photo-1.jpg" },
+    { blob: "small b", filename: "photo-2.jpg" },
+  ]);
+});
+
+test("without photos, the picker's empty file isn't sent", async () => {
+  const sent = [];
+  const page = photoPage({ fetch: async (url, opts) => { sent.push(opts.body); return { ok: false, status: 400, json: async () => ({}) }; } });
+  await page.form.dispatch("submit");
+  await page.flush();
+  assert.deepEqual(sent[0].getAll("photos"), []);
+});
+
+test("a photo the browser can't read stops before anything is sent", async () => {
+  let fetched = false;
+  const page = photoPage({ fetch: async () => { fetched = true; } });
+  page.app.shrinkPhoto = async () => { throw new Error("can't decode"); };
+  await choose(page, ["a"]);
+  await page.form.dispatch("submit");
+  await page.flush();
+  assert.equal(fetched, false);
+  assert.equal(page.error.textContent, "Couldn't read one of the photos. Try a different photo.");
+  assert.equal(page.submit.textContent, "Try again");
+});
+
+/** Image, URL and canvas stand-ins for shrinkPhoto. */
+function shrinkFakes({ width, height, blob = "jpeg", decodes = true }) {
+  const log = { revoked: [], drawn: null, toBlob: null };
+  class Image { decode() { return decodes ? Promise.resolve() : Promise.reject(new Error("bad")); } get naturalWidth() { return width; } get naturalHeight() { return height; } }
+  const URL = { createObjectURL: () => "blob:1", revokeObjectURL: (u) => log.revoked.push(u) };
+  const canvas = {
+    width: 0,
+    height: 0,
+    getContext: () => ({ drawImage: (img, x, y, w, h) => { log.drawn = [w, h]; } }),
+    toBlob: (cb, type, quality) => { log.toBlob = [type, quality]; cb(blob); },
+  };
+  return { globals: { Image, URL }, createElement: () => canvas, log, canvas };
+}
+
+test("shrinkPhoto fits the long side to 1568 px and saves a JPEG", async () => {
+  const fakes = shrinkFakes({ width: 3024, height: 4032 });
+  const { app } = loadApp(fakes);
+  assert.equal(await app.shrinkPhoto("file"), "jpeg");
+  assert.deepEqual(fakes.log.drawn, [1176, appConst("PHOTO_MAX_SIDE")]);
+  assert.deepEqual(fakes.log.toBlob, ["image/jpeg", appConst("PHOTO_QUALITY")]);
+  assert.deepEqual(fakes.log.revoked, ["blob:1"]);
+  // The canvas's pixels are let go at once (#161 review), not when it's collected.
+  assert.deepEqual([fakes.canvas.width, fakes.canvas.height], [0, 0]);
+});
+
+test("shrinkPhoto never enlarges a small photo", async () => {
+  const fakes = shrinkFakes({ width: 800, height: 600 });
+  await loadApp(fakes).app.shrinkPhoto("file");
+  assert.deepEqual(fakes.log.drawn, [800, 600]);
+});
+
+test("shrinkPhoto rejects a photo it can't read or save, and still lets go of it", async () => {
+  for (const fakes of [shrinkFakes({ width: 1, height: 1, decodes: false }), shrinkFakes({ width: 1, height: 1, blob: null })]) {
+    await assert.rejects(loadApp(fakes).app.shrinkPhoto("file"));
+    assert.deepEqual(fakes.log.revoked, ["blob:1"]);
+  }
+});
+
+test("with photos chosen, the label calls the text a note, not a link", async () => {
+  // Code review of #161: a link typed next to photos is never fetched, so the label
+  // mustn't say "TikTok video".
+  const page = photoPage();
+  page.box.value = "https://www.tiktok.com/@chef/video/1";
+  await page.box.dispatch("input");
+  assert.equal(page.label.textContent, "TikTok video");
+  await choose(page, ["a"]);
+  assert.equal(page.label.textContent, "Note sent with the photos");
+  page.box.value = "";
+  await page.box.dispatch("input");
+  assert.equal(page.label.textContent, "");
+  page.box.value = "https://www.tiktok.com/@chef/video/1";
+  await page.clear.dispatch("click");
+  assert.equal(page.label.textContent, "TikTok video");
+});
+
+test("photos are shrunk one at a time, so a phone never holds several full-size", async () => {
+  // Code review of #161: four 48 MP photos decoded at once can run Safari out of memory.
+  const sent = [];
+  const page = photoPage({ fetch: async (url, opts) => { sent.push(opts.body); return { ok: false, status: 400, json: async () => ({}) }; } });
+  let busy = 0;
+  let most = 0;
+  page.app.shrinkPhoto = async (file) => {
+    busy += 1;
+    most = Math.max(most, busy);
+    await new Promise((r) => setImmediate(r));
+    busy -= 1;
+    return `small ${file}`;
+  };
+  await choose(page, ["a", "b", "c"]);
+  await page.form.dispatch("submit");
+  for (let i = 0; i < 5; i += 1) await page.flush();
+  assert.equal(most, 1);
+  assert.deepEqual(sent[0].getAll("photos").map((p) => p.blob), ["small a", "small b", "small c"]);
 });

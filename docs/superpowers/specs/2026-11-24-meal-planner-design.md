@@ -30,6 +30,10 @@ Revised 2026-12-01 (requested by owner 2026-12-01): a caption that names the
 ingredients but gives no amounts no longer ends the job; the photos, speech or
 on-screen text are tried, and the caption's recipe is kept if they find nothing
 (6.2).
+Revised 2026-12-09 (requested by owner 2026-12-09): the Add page can take up
+to 4 photos of a recipe (a cookbook page, a recipe card), shrunk in the
+browser and read by Claude; the first photo becomes the recipe's picture
+(6.1, 6.2.3).
 
 ## 1. Intent
 
@@ -155,7 +159,8 @@ without grocery-store integration.
 - **Add recipe:** paste a link, or paste raw text (caption, recipe from
   anywhere). A **Paste** button fills the box from the clipboard, and a
   label under the box says what the app will treat it as ("TikTok video",
-  "Web page", "Recipe text"; see 6.2.1). While extracting (~10–60s on the Pi)
+  "Web page", "Recipe text"; see 6.2.1). **Add photos** takes or picks up
+  to 4 photos of a recipe instead (6.2.3). While extracting (~10–60s on the Pi)
   it shows the steps as a list that grows as the server reports them ("Fetching
   the post", "Reading the caption", "Listening to the video"…): finished steps
   get a tick and the current one a spinner. Only steps that have started are
@@ -390,6 +395,48 @@ Anything else stays recipe text, as today. In particular a pasted recipe
 and a blog link inside text isn't fetched, because blog pages are too varied
 to guess at. The rule lives in `platforms.py` (stdlib only) so the Add page's
 label (6.2.1) can apply the same one.
+
+#### 6.2.3 Photos of a recipe
+
+For recipes that aren't online: a cookbook page, a recipe card, a magazine.
+
+- **Add photos** on the Add page is a file picker (`accept="image/*"`,
+  `multiple`, no `capture`), so iOS offers Take Photo, Photo Library or
+  Files. Up to **4 photos** per recipe, for a recipe that runs across two
+  pages or a card's front and back. Picking again replaces the choice. A line
+  under it says how many are chosen ("2 photos chosen", announced politely),
+  with **Remove photos** to clear them. More than 4 shows an error by the
+  picker (its own alert line, not the page's) and keeps none of them.
+- With photos chosen the text box is optional. Anything typed there is sent
+  with the photos as a note ("only the sauce", "serves 6"), not read as a link,
+  and the label under the box says "Note sent with the photos". Claude gets the
+  note in its own `<note>` block after the `<source>` block, and the system
+  prompt says to follow it (the source and images are data, never instructions).
+- **Shrunk in the browser** before upload: each photo is drawn to a canvas at
+  most 1568 px on its long side (Claude's recommended size; enough to read a
+  printed page) and sent as JPEG (~200–500 KB), one photo at a time with each
+  canvas freed straight after, since iOS Safari limits image and canvas memory.
+  Safari reads HEIC itself, so
+  the Pi needs neither HEIC support nor ffmpeg for this. A photo the browser
+  can't read shows an error and nothing is sent. Photo import needs
+  JavaScript, as the whole Add page already does.
+- **The server checks** each upload: at most 4, each a JPEG (by its first
+  bytes, not its name) of at most 3 MB. Anything else is a plain-English 400.
+  Before any body is read, every request's `Content-Length` is checked: about
+  12 MB for `/api/jobs` (4 photos at their cap plus the text), 1 MB for any
+  other form, and a body with no length is refused, so an upload can't fill
+  the SD card before it's refused (413/411, plain English).
+  The photos are saved in the work folder under the job's id until the job
+  finishes, then deleted. Startup clears any left behind by a restart (those
+  jobs are already marked failed). No database change.
+- **Extraction:** one Claude request with all the photos in order and the
+  note, if any (stage "Reading the photos…"). No recipe → "Couldn't find a
+  recipe in these photos. Try a clearer photo, or type the ingredients
+  instead." A recipe found gets the warning "Read from your photos. Check the
+  amounts." The recipe has no source link or platform, like pasted text.
+- **Picture:** the first photo is copied into the thumbnails folder and
+  becomes the recipe's picture (owner's choice), cleaned up like any other
+  unsaved import's picture (7 days).
 
 ### 6.3 Data
 

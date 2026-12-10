@@ -16,6 +16,13 @@ const POLL_INTERVAL_MS = 1000;
 const MAX_POLL_ERRORS = 30;
 const MAX_POLLS = 900; // about fifteen minutes; a long video at max effort can take ten
 
+// Photos of a recipe (design 6.2.3): at most MAX_PHOTOS, each shrunk in the browser to
+// PHOTO_MAX_SIDE px on its long side (Claude's recommended size, enough to read a
+// printed page) and sent as JPEG. The server allows 4 JPEGs of up to 3 MB (app/jobs.py).
+const MAX_PHOTOS = 4;
+const PHOTO_MAX_SIDE = 1568;
+const PHOTO_QUALITY = 0.85;
+
 // The server answers these fetch() posts with 204 once saved. Anything else is a
 // failure, including no answer in time, and a 200 that came from being redirected to
 // the login page: `error.loggedOut` says when that happened (the login expired).
@@ -453,6 +460,96 @@ function initEditor() {
 
 initEditor();
 
+// --- Add: photos of a recipe (design 6.2.3) ----------------------------------------------
+// A phone photo is 3-5 MB, often HEIC. Drawn to a canvas and saved as JPEG it is a few
+// hundred KB that the Pi and Claude can read. An <img> applies the photo's EXIF
+// rotation (Safari 13.1+), so the canvas copy is the right way up. Rejects if the
+// browser can't read the file.
+async function shrinkPhoto(file, maxSide = PHOTO_MAX_SIDE) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    const scale = Math.min(1, maxSide / Math.max(img.naturalWidth, img.naturalHeight));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+    canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+    canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", PHOTO_QUALITY));
+    // Let go of the canvas's pixels now: iOS Safari caps the total canvas memory.
+    canvas.width = 0;
+    canvas.height = 0;
+    if (!blob) throw new Error("the photo couldn't be saved as JPEG");
+    return blob;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+function photoCountText(count) {
+  if (!count) return "";
+  const photos = count === 1 ? "1 photo" : `${count} photos`;
+  return `${photos} chosen. Anything typed above is sent with them as a note.`;
+}
+
+// The file picker, its count line, its error line and Remove photos. Returns the chosen
+// files, live, so start() can send them; with no picker on the page there are never
+// any. `onChange` runs when photos are chosen or removed (the link label uses it).
+function initPhotoPicker(form, onChange = () => {}) {
+  const input = form.querySelector("[data-photos]");
+  if (!input) return () => [];
+  const count = document.querySelector("[data-photo-count]");
+  const error = document.querySelector("[data-photo-error]");
+  const clear = form.querySelector("[data-photos-clear]");
+  const box = form.querySelector("textarea[name=source]");
+  let chosen = [];
+
+  function show() {
+    count.textContent = photoCountText(chosen.length);
+    clear.hidden = chosen.length === 0;
+    box.required = chosen.length === 0; // with photos, the text is an optional note
+    // The link label reads this: the text is a note, never fetched (#161 review).
+    if (chosen.length) box.dataset.note = "";
+    else delete box.dataset.note;
+    onChange();
+  }
+
+  input.addEventListener("change", () => {
+    const files = [...(input.files || [])];
+    error.hidden = true;
+    if (files.length > MAX_PHOTOS) {
+      chosen = [];
+      input.value = "";
+      error.textContent = `Choose at most ${MAX_PHOTOS} photos.`;
+      error.hidden = false;
+    } else {
+      chosen = files;
+    }
+    show();
+  });
+  clear.addEventListener("click", () => {
+    chosen = [];
+    input.value = "";
+    show();
+    input.focus(); // the button just hid itself; the picker is the natural next stop
+  });
+  return () => chosen;
+}
+
+// What Get recipe sends: the form's text, and the chosen photos shrunk. The file
+// input's own entry is dropped (without photos the browser would send an empty file).
+// One photo at a time: four full-size camera photos decoded at once (up to ~200 MB
+// each) can run iOS Safari out of memory.
+async function jobBody(form, photos) {
+  const body = new FormData(form);
+  body.delete("photos");
+  for (const [i, file] of photos.entries()) {
+    body.append("photos", await shrinkPhoto(file), `photo-${i + 1}.jpg`);
+  }
+  return body;
+}
+
 // --- Add: start a job and poll it ------------------------------------------------------
 function initAdd() {
   const form = document.querySelector("[data-add-form]");
@@ -462,6 +559,8 @@ function initAdd() {
   const hint = document.querySelector("[data-progress-hint]");
   const error = document.querySelector("[data-error]");
   const button = form.querySelector("button[type=submit]"); // not Paste, which comes first
+  const updateKind = initSourceHelpers(form);
+  const chosenPhotos = initPhotoPicker(form, updateKind);
 
   // The steps grow as the server reports stages (design 6.1): which ones happen depends
   // on the post (e.g. the video is only listened to if the caption has no recipe), so
@@ -533,9 +632,16 @@ function initAdd() {
     showStage("Starting…");
     steps.lastElementChild.dataset.placeholder = "";
     button.disabled = true;
+    let body;
+    try {
+      body = await jobBody(form, chosenPhotos());
+    } catch {
+      fail("Couldn't read one of the photos. Try a different photo.");
+      return;
+    }
     let resp;
     try {
-      resp = await fetch("/api/jobs", { method: "POST", body: new FormData(form), headers: FETCH_HEADERS });
+      resp = await fetch("/api/jobs", { method: "POST", body, headers: FETCH_HEADERS });
     } catch {
       fail("Couldn't reach the app. Check your Wi-Fi and try again.");
       return;
@@ -543,13 +649,12 @@ function initAdd() {
     if (resp.status === 401) { window.location = loginUrl(); return; }
     // An error page from the server (or a proxy) may not be JSON: that's the app's
     // problem, not the Wi-Fi's.
-    const body = await resp.json().catch(() => null);
-    if (!resp.ok || !body) { fail(body?.detail || "The app had a problem starting this. Try again."); return; }
-    poll(body.id);
+    const job = await resp.json().catch(() => null);
+    if (!resp.ok || !job) { fail(job?.detail || "The app had a problem starting this. Try again."); return; }
+    poll(job.id);
   }
 
   form.addEventListener("submit", (event) => { event.preventDefault(); start(); });
-  initSourceHelpers(form);
   if (form.hasAttribute("data-autostart")) start();
 }
 
@@ -594,7 +699,9 @@ function initSourceHelpers(form) {
   const shareTextMax = Number(label.dataset.shareTextMax) || 0;
 
   function update() {
-    const kind = sourceKind(box.value, linkKinds, shareTextMax);
+    // With photos chosen the text is sent as a note with them (design 6.2.3).
+    const note = box.dataset.note !== undefined;
+    const kind = note ? (box.value.trim() ? "Note sent with the photos" : "") : sourceKind(box.value, linkKinds, shareTextMax);
     // Only touch the live region when the kind changes, so typing isn't re-announced.
     if (label.textContent !== kind) label.textContent = kind;
   }
@@ -602,7 +709,7 @@ function initSourceHelpers(form) {
   update();
 
   // Reading the clipboard needs a secure context (HTTPS); otherwise long-press to paste.
-  if (!navigator.clipboard?.readText) return;
+  if (!navigator.clipboard?.readText) return update;
   paste.hidden = false;
   paste.addEventListener("click", async () => {
     let text = "";
@@ -611,6 +718,7 @@ function initSourceHelpers(form) {
     box.value = text.trim();
     update();
   });
+  return update;
 }
 
 initAdd();

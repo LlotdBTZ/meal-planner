@@ -10,10 +10,11 @@ from __future__ import annotations
 import json
 import logging
 import queue
+import shutil
 import sqlite3
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -33,7 +34,31 @@ class JobInputError(ValueError):
     """Bad user input for a new job. The message is plain English, safe to show."""
 
 
-Runner = Callable[[str, Callable[[str], None]], RecipeDraft]
+# Photos of a recipe (design 6.2.3). The browser shrinks them to ~200-500 KB JPEGs
+# before upload, so 3 MB leaves plenty of room without letting a phone's full-size
+# photo through.
+MAX_PHOTOS = 4
+MAX_PHOTO_BYTES = 3 * 1024 * 1024
+_JPEG_START = b"\xff\xd8\xff"
+
+# (source, on_stage, photos): photos are the job's uploaded JPEGs, in order, or none.
+Runner = Callable[[str, Callable[[str], None], Sequence[Path]], RecipeDraft]
+
+
+def check_photos(photos: Sequence[bytes]) -> None:
+    """Raise JobInputError unless these are at most MAX_PHOTOS small JPEGs."""
+    if len(photos) > MAX_PHOTOS:
+        raise JobInputError(f"Choose at most {MAX_PHOTOS} photos.")
+    for photo in photos:
+        if not photo.startswith(_JPEG_START):
+            raise JobInputError("That photo couldn't be read. Try taking it again.")
+        if len(photo) > MAX_PHOTO_BYTES:
+            raise JobInputError("That photo is too big. Try taking it again.")
+
+
+def clear_uploads(uploads_dir: Path) -> None:
+    """Delete photos left by jobs a restart interrupted (they're marked failed)."""
+    shutil.rmtree(uploads_dir, ignore_errors=True)
 
 
 @dataclass
@@ -53,9 +78,10 @@ def _now() -> str:
     return datetime.now(UTC).isoformat(timespec="microseconds")
 
 
-def create_job(conn: sqlite3.Connection, source: str) -> int:
+def create_job(conn: sqlite3.Connection, source: str, *, has_photos: bool = False) -> int:
+    """A queued job. With photos, the source is an optional note and may be empty."""
     source = source.strip()
-    if not source:
+    if not source and not has_photos:
         raise JobInputError("Paste a link or some recipe text first.")
     if len(source) > MAX_SOURCE_CHARS:
         raise JobInputError("That's too much text. Paste just the recipe part.")
@@ -187,9 +213,11 @@ class StageTimer:
 
 
 class JobWorker:
-    def __init__(self, db_path: Path, runner: Runner) -> None:
+    def __init__(self, db_path: Path, runner: Runner, uploads_dir: Path | None = None) -> None:
         self.db_path = db_path
         self.runner = runner
+        # Each job's photos wait in uploads_dir/job-<id>/ until it has run.
+        self.uploads_dir = uploads_dir or db_path.parent / "uploads"
         self._queue: queue.Queue[int | None] = queue.Queue()
         self._thread: threading.Thread | None = None
         self._conn: sqlite3.Connection | None = None
@@ -217,10 +245,32 @@ class JobWorker:
     def is_alive(self) -> bool:
         return bool(self._thread and self._thread.is_alive())
 
-    def submit(self, conn: sqlite3.Connection, source: str) -> int:
-        job_id = create_job(conn, source)
+    def _photo_dir(self, job_id: int) -> Path:
+        return self.uploads_dir / f"job-{job_id}"
+
+    def submit(self, conn: sqlite3.Connection, source: str, photos: Sequence[bytes] = ()) -> int:
+        check_photos(photos)
+        job_id = create_job(conn, source, has_photos=bool(photos))
+        if photos:
+            folder = self._photo_dir(job_id)
+            try:
+                folder.mkdir(parents=True, exist_ok=True)
+                for n, photo in enumerate(photos, start=1):
+                    (folder / f"{n}.jpg").write_bytes(photo)
+            except OSError:
+                # Never leave a queued job that would run without its photos.
+                shutil.rmtree(folder, ignore_errors=True)
+                conn.execute("DELETE FROM extraction_jobs WHERE id = ?", (job_id,))
+                raise
         self._queue.put(job_id)
         return job_id
+
+    def _photos(self, job_id: int) -> list[Path]:
+        folder = self._photo_dir(job_id)
+        if not folder.is_dir():
+            return []
+        # 1.jpg … 4.jpg: sorted by number keeps the order they were chosen in.
+        return sorted(folder.glob("*.jpg"), key=lambda p: int(p.stem))
 
     def _loop(self) -> None:
         while (job_id := self._queue.get()) is not None:
@@ -230,6 +280,14 @@ class JobWorker:
                 log.exception("Job %s crashed the worker loop", job_id)
 
     def run_job(self, job_id: int) -> None:
+        try:
+            self._run_job(job_id)
+        finally:
+            # Whatever happened (even a job that vanished, or a locked database), the
+            # upload can go: the recipe's picture is a copy, in thumbnails.
+            shutil.rmtree(self._photo_dir(job_id), ignore_errors=True)
+
+    def _run_job(self, job_id: int) -> None:
         conn = self.conn
         job = get_job(conn, job_id)
         if job is None:
@@ -242,7 +300,7 @@ class JobWorker:
             _update(conn, job_id, stage=stage)
 
         try:
-            draft = self.runner(job.source, on_stage)
+            draft = self.runner(job.source, on_stage, self._photos(job_id))
         except ExtractionError as e:
             timer.finish("failed")
             _update(conn, job_id, status="failed", error=str(e))

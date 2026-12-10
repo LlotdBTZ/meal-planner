@@ -11,7 +11,8 @@ from __future__ import annotations
 import logging
 import shutil
 import tempfile
-from collections.abc import Callable
+import uuid
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from urllib.parse import urljoin
 
@@ -47,6 +48,10 @@ PHOTO_POST_NOTHING = (
     "Couldn't find a recipe in this photo post's caption or photos. Paste the ingredients instead."
 )
 ON_SCREEN_WARNING = "Read from on-screen text in the video. Check the amounts."
+YOUR_PHOTOS_NO_RECIPE = (
+    "Couldn't find a recipe in these photos. Try a clearer photo, or type the ingredients instead."
+)
+YOUR_PHOTOS_WARNING = "Read from your photos. Check the amounts."
 
 
 def has_amounts(draft: RecipeDraft) -> bool:
@@ -104,8 +109,15 @@ class Pipeline:
         self.work_dir = work_dir
         self.http = http or httpx2.Client(timeout=20.0, follow_redirects=True)
 
-    def run(self, url_or_text: str, on_stage: StageCallback = lambda _: None) -> RecipeDraft:
+    def run(
+        self,
+        url_or_text: str,
+        on_stage: StageCallback = lambda _: None,
+        photos: Sequence[Path] = (),
+    ) -> RecipeDraft:
         source = url_or_text.strip()
+        if photos:  # photos of a recipe; the text, if any, is a note (design 6.2.3)
+            return self._from_photos(photos, source, on_stage)
         if not source:
             raise ExtractionError("Paste a link or some recipe text first.")
         # Share text around one social link is fetched as that link (design 6.2.2).
@@ -130,6 +142,34 @@ class Pipeline:
         if not draft.found_recipe:
             raise ExtractionError(message)
         return draft
+
+    def _from_photos(
+        self, photos: Sequence[Path], note: str, on_stage: StageCallback
+    ) -> RecipeDraft:
+        on_stage("Reading the photos…")
+        text = (
+            "The images are photos of a recipe (e.g. a cookbook page or a recipe card), "
+            "in order, taken by the person adding it."
+        )
+        # The note is the user's own words: sent outside <source>, so Claude follows it.
+        draft = self._require_recipe(
+            self.extractor.extract(text, images=photos, note=note), YOUR_PHOTOS_NO_RECIPE
+        )
+        draft.warnings.append(YOUR_PHOTOS_WARNING)
+        draft.thumbnail_path = self._copy_photo(photos[0])
+        return draft
+
+    def _copy_photo(self, photo: Path) -> str | None:
+        """The first photo becomes the recipe's picture. Like _thumbnail, a failure
+        here is only a missing picture, never a failed job."""
+        try:
+            self.thumbnails_dir.mkdir(parents=True, exist_ok=True)
+            name = f"{uuid.uuid4().hex}.jpg"  # the name safe_thumbnail accepts
+            shutil.copyfile(photo, self.thumbnails_dir / name)
+        except OSError:
+            log.warning("Couldn't keep the photo %s as the recipe's picture", photo, exc_info=True)
+            return None
+        return name
 
     def _thumbnail(self, image_url: str | None) -> str | None:
         """Save the recipe's photo. A failure here is only a missing photo: the recipe

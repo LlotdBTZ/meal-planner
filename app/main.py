@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import logging
 import socket
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Callable, Sequence
 from contextlib import asynccontextmanager
 from importlib import metadata
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from fastapi import FastAPI, Request
@@ -18,6 +19,7 @@ from app.auth import Auth, LoginRequired, login_redirect
 from app.auth import router as auth_router
 from app.config import Settings, get_settings, key_warnings
 from app.csrf import CrossSiteMiddleware
+from app.limits import BodyLimitMiddleware
 from app.routes import api, pages
 from app.templating import STATIC_DIR
 
@@ -56,13 +58,13 @@ def _pipeline_runner(settings: Settings) -> jobs.Runner:
     """Build the real pipeline lazily, on the worker thread, at the first job."""
     pipeline: Pipeline | None = None
 
-    def run(source: str, on_stage: Callable[[str], None]) -> RecipeDraft:
+    def run(source: str, on_stage: Callable[[str], None], photos: Sequence[Path]) -> RecipeDraft:
         nonlocal pipeline
         if pipeline is None:
             from app.extraction.pipeline import build_pipeline
 
             pipeline = build_pipeline(settings)
-        return pipeline.run(source, on_stage)
+        return pipeline.run(source, on_stage, photos)
 
     return run
 
@@ -78,8 +80,10 @@ def create_app(settings: Settings | None = None, runner: jobs.Runner | None = No
     jobs.prune_old_jobs(conn)
     jobs.prune_unused_thumbnails(conn, settings.thumbnails_dir)
     conn.close()
+    uploads_dir = settings.work_dir / "uploads"
+    jobs.clear_uploads(uploads_dir)  # their jobs were just marked failed
 
-    worker = jobs.JobWorker(settings.db_path, runner or _pipeline_runner(settings))
+    worker = jobs.JobWorker(settings.db_path, runner or _pipeline_runner(settings), uploads_dir)
     worker.start()
 
     @asynccontextmanager
@@ -94,6 +98,7 @@ def create_app(settings: Settings | None = None, runner: jobs.Runner | None = No
     app.state.auth = Auth(settings)
     app.state.jobs = worker
     app.add_middleware(CrossSiteMiddleware)
+    app.add_middleware(BodyLimitMiddleware)  # outermost: refuse before anything reads it
 
     @app.exception_handler(LoginRequired)
     def _login_required(request: Request, exc: LoginRequired) -> Response:

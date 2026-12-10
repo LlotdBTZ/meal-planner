@@ -1,5 +1,6 @@
 import json
 import os
+import sqlite3
 import threading
 import time
 
@@ -28,7 +29,7 @@ def conn(db_path):
     c.close()
 
 
-def ok_runner(source, on_stage):
+def ok_runner(source, on_stage, photos=()):
     on_stage("Reading the caption…")
     return RecipeDraft.from_dict(FOUND.to_dict())
 
@@ -68,7 +69,7 @@ def test_run_job_success_records_stage_and_result(db_path, conn):
 def test_stage_is_visible_while_running(db_path, conn):
     seen = []
 
-    def runner(source, on_stage):
+    def runner(source, on_stage, photos=()):
         on_stage("Listening to the video…")
         seen.append(jobs.get_job(conn, jid))
         return FOUND
@@ -80,7 +81,7 @@ def test_stage_is_visible_while_running(db_path, conn):
 
 
 def test_extraction_error_message_is_recorded(db_path, conn):
-    def runner(source, on_stage):
+    def runner(source, on_stage, photos=()):
         raise ExtractionError("This post needs a login.")
 
     jid = jobs.create_job(conn, "x")
@@ -90,7 +91,7 @@ def test_extraction_error_message_is_recorded(db_path, conn):
 
 
 def test_unexpected_error_gets_generic_message(db_path, conn):
-    def runner(source, on_stage):
+    def runner(source, on_stage, photos=()):
         raise RuntimeError("secret internals")
 
     jid = jobs.create_job(conn, "x")
@@ -136,7 +137,7 @@ def wait_for(predicate, timeout=5.0):
 def test_worker_thread_processes_jobs_one_at_a_time(db_path, conn):
     active, max_active, lock = [0], [0], threading.Lock()
 
-    def runner(source, on_stage):
+    def runner(source, on_stage, photos=()):
         with lock:
             active[0] += 1
             max_active[0] = max(max_active[0], active[0])
@@ -159,7 +160,7 @@ def test_worker_thread_processes_jobs_one_at_a_time(db_path, conn):
 def test_worker_survives_a_crashing_job(db_path, conn):
     calls = []
 
-    def runner(source, on_stage):
+    def runner(source, on_stage, photos=()):
         calls.append(source)
         if source == "boom":
             raise RuntimeError("x")
@@ -180,7 +181,7 @@ def test_stop_closes_the_worker_connection(tmp_path):
     path = tmp_path / "t.db"
     conn = db.connect(path)
     db.migrate(conn)
-    worker = jobs.JobWorker(path, lambda source, on_stage: None)
+    worker = jobs.JobWorker(path, lambda source, on_stage, photos=(): None)
     worker.start()
     worker.submit(conn, "hello")
     worker.stop()
@@ -297,7 +298,7 @@ def test_run_job_logs_step_times(db_path, conn, caplog):
 def test_run_job_logs_the_time_of_a_failed_job(db_path, conn, caplog):
     caplog.set_level("INFO", logger="app.jobs")
 
-    def failing(source, on_stage):
+    def failing(source, on_stage, photos=()):
         on_stage("Fetching the post…")
         raise ExtractionError("nope")
 
@@ -307,3 +308,128 @@ def test_run_job_logs_the_time_of_a_failed_job(db_path, conn, caplog):
     messages = [r.getMessage() for r in caplog.records]
     assert any(m.startswith(f"Job {jid}: Fetching the post… took ") for m in messages)
     assert any(m.startswith(f"Job {jid} failed in ") for m in messages)
+
+
+# --- Photos of a recipe (design 6.2.3) ---------------------------------------------------
+JPEG = b"\xff\xd8\xff\xe0 a small photo"
+
+
+def test_check_photos_accepts_up_to_four_small_jpegs():
+    jobs.check_photos([])
+    jobs.check_photos([JPEG] * jobs.MAX_PHOTOS)
+
+
+@pytest.mark.parametrize(
+    ("photos", "message"),
+    [
+        ([JPEG] * (jobs.MAX_PHOTOS + 1), "at most 4 photos"),
+        ([JPEG, b"\x89PNG\r\n\x1a\n"], "couldn't be read"),
+        ([b""], "couldn't be read"),
+        ([JPEG + b"x" * jobs.MAX_PHOTO_BYTES], "too big"),
+    ],
+)
+def test_check_photos_refuses(photos, message):
+    with pytest.raises(jobs.JobInputError, match=message):
+        jobs.check_photos(photos)
+
+
+def test_photos_job_needs_no_text(conn):
+    jid = jobs.create_job(conn, "  ", has_photos=True)
+    assert jobs.get_job(conn, jid).source == ""
+
+
+def test_photos_reach_the_runner_in_order_and_are_deleted(db_path, conn, tmp_path):
+    seen = []
+
+    def runner(source, on_stage, photos=()):
+        seen.append((source, [p.read_bytes() for p in photos]))
+        return RecipeDraft.from_dict(FOUND.to_dict())
+
+    uploads = tmp_path / "uploads"
+    worker = jobs.JobWorker(db_path, runner, uploads)
+    # 10 photos would sort 1, 10, 2 as text; only 4 are allowed, but keep the order honest.
+    photos = [JPEG + bytes([n]) for n in range(1, 5)]
+    jid = worker.submit(conn, " serves 6 ", photos)
+    assert sorted(p.name for p in (uploads / f"job-{jid}").iterdir()) == [
+        "1.jpg",
+        "2.jpg",
+        "3.jpg",
+        "4.jpg",
+    ]
+    worker.run_job(jid)
+    assert seen == [("serves 6", photos)]
+    assert jobs.get_job(conn, jid).status == "done"
+    assert not (uploads / f"job-{jid}").exists()
+
+
+def test_photos_are_deleted_when_the_job_fails(db_path, conn, tmp_path):
+    def runner(source, on_stage, photos=()):
+        raise ExtractionError("Couldn't find a recipe in these photos.")
+
+    uploads = tmp_path / "uploads"
+    worker = jobs.JobWorker(db_path, runner, uploads)
+    jid = worker.submit(conn, "", [JPEG])
+    worker.run_job(jid)
+    assert jobs.get_job(conn, jid).status == "failed"
+    assert not (uploads / f"job-{jid}").exists()
+
+
+def test_text_job_gets_no_photos(db_path, conn, tmp_path):
+    seen = []
+
+    def runner(source, on_stage, photos=()):
+        seen.append(list(photos))
+        return RecipeDraft.from_dict(FOUND.to_dict())
+
+    worker = jobs.JobWorker(db_path, runner, tmp_path / "uploads")
+    worker.run_job(worker.submit(conn, "2 cups stock"))
+    assert seen == [[]]
+
+
+def test_bad_photos_make_no_job(db_path, conn, tmp_path):
+    worker = jobs.JobWorker(db_path, ok_runner, tmp_path / "uploads")
+    with pytest.raises(jobs.JobInputError):
+        worker.submit(conn, "", [b"not a jpeg"])
+    with pytest.raises(jobs.JobInputError):
+        worker.submit(conn, "", [])  # no text and no photos
+    assert conn.execute("SELECT COUNT(*) FROM extraction_jobs").fetchone()[0] == 0
+
+
+def test_photos_that_cant_be_saved_make_no_job(db_path, conn, tmp_path):
+    uploads = tmp_path / "uploads"
+    uploads.write_text("a file where the folder should be")
+    worker = jobs.JobWorker(db_path, ok_runner, uploads)
+    with pytest.raises(OSError):
+        worker.submit(conn, "", [JPEG])
+    assert conn.execute("SELECT COUNT(*) FROM extraction_jobs").fetchone()[0] == 0
+    assert worker._queue.empty()
+
+
+def test_clear_uploads(tmp_path):
+    uploads = tmp_path / "uploads"
+    (uploads / "job-3").mkdir(parents=True)
+    (uploads / "job-3" / "1.jpg").write_bytes(JPEG)
+    jobs.clear_uploads(uploads)
+    assert not uploads.exists()
+    jobs.clear_uploads(uploads)  # nothing there is fine
+
+
+def test_photos_are_deleted_even_if_the_job_never_starts(db_path, conn, tmp_path, monkeypatch):
+    # Code review of #161: marking the job running can fail (database locked), and a
+    # job can vanish (pruned) before it runs; neither may leave its photos on disk.
+    uploads = tmp_path / "uploads"
+    worker = jobs.JobWorker(db_path, ok_runner, uploads)
+    gone = worker.submit(conn, "", [JPEG])
+    conn.execute("DELETE FROM extraction_jobs WHERE id = ?", (gone,))
+    worker.run_job(gone)
+    assert not (uploads / f"job-{gone}").exists()
+
+    locked = worker.submit(conn, "", [JPEG])
+
+    def locked_update(*args, **kwargs):
+        raise sqlite3.OperationalError("database is locked")
+
+    monkeypatch.setattr(jobs, "_update", locked_update)
+    with pytest.raises(sqlite3.OperationalError):
+        worker.run_job(locked)
+    assert not (uploads / f"job-{locked}").exists()

@@ -4,7 +4,7 @@
 {% block content %}
 <header class="page-head">
   <h1>Add a recipe</h1>
-  <p class="lede">Import one from TikTok, Instagram or the web, or paste the recipe itself.</p>
+  <p class="lede">Import one from TikTok, Instagram or the web, paste the recipe itself, or take photos of it.</p>
 </header>
 
 <form class="stack" data-add-form {% if autostart %}data-autostart{% endif %}>
@@ -20,6 +20,19 @@
             placeholder="https://www.tiktok.com/@…">{{ source }}</textarea>
   <p class="hint source-kind" id="source-kind" data-source-kind aria-live="polite"
      data-link-kinds='{{ link_kinds|tojson }}' data-share-text-max="{{ share_text_max }}"></p>
+  {# Photos of a recipe (design 6.2.3). app.js shrinks them before upload, turns
+     the box above into an optional note, and shows how many are chosen. #}
+  <div class="photo-pick">
+    <input type="file" id="photos" name="photos" accept="image/*" multiple
+           class="visually-hidden" aria-describedby="photo-count" data-photos>
+    <label for="photos" class="button quiet photo-button">
+      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>
+      Add photos
+    </label>
+    <button type="button" class="quiet" data-photos-clear hidden>Remove photos</button>
+  </div>
+  <p class="hint photo-count" id="photo-count" data-photo-count aria-live="polite"></p>
+  <p class="error photo-error" role="alert" data-photo-error hidden></p>
   {% if confirm_source %}
   <p class="hint" data-confirm-source>Check this is the link you meant, then tap Get recipe.</p>
   {% endif %}

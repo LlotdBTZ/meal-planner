@@ -122,19 +122,20 @@ export function fakeMedia(matches) {
  *   navigator, fetch, window: overrides for those globals
  *   execCommand: document.execCommand (the plain-http copy fallback); fails by default
  *   location: the page's location (window.location is the same object)
+ *   globals: Image and URL stand-ins (for shrinking photos); createElement: document's
  * Returns { app, document, flush }: `app` holds app.js's functions; `document.dispatch`
  * runs document-level listeners (app.js delegates most events to document).
  */
 export function loadApp({
   elements = {}, all = {}, navigator = {}, fetch, window = {}, execCommand = () => false,
-  location = { pathname: "/", search: "", href: "" },
+  location = { pathname: "/", search: "", href: "" }, globals = {}, createElement,
 } = {}) {
   const docListeners = {};
   const document = {
     querySelector: (s) => elements[s] ?? null,
     querySelectorAll: (s) => all[s] ?? (elements[s] ? [elements[s]] : []),
     addEventListener: (type, fn) => (docListeners[type] ||= []).push(fn),
-    createElement: () => new FakeElement(),
+    createElement: createElement ?? (() => new FakeElement()),
     body: new FakeElement(),
     visibilityState: "visible",
     execCommand,
@@ -151,8 +152,17 @@ export function loadApp({
     window: { isSecureContext: true, confirm: () => true, location, matchMedia: () => fakeMedia(false), ...window },
     location,
     fetch: fetch ?? (async () => { throw new Error("no network in tests"); }),
-    FormData: class { constructor() { this.data = new Map(); } set(k, v) { this.data.set(k, v); } },
-    URL,
+    // `form.formData` (if a test sets it) stands in for the form's own fields.
+    FormData: class {
+      constructor(form) { this.entries = [...(form?.formData ?? [])]; }
+      get data() { return new Map(this.entries); }
+      set(k, v) { this.delete(k); this.entries.push([k, v]); }
+      append(k, v, filename) { this.entries.push([k, filename === undefined ? v : { blob: v, filename }]); }
+      delete(k) { this.entries = this.entries.filter(([key]) => key !== k); }
+      getAll(k) { return this.entries.filter(([key]) => key === k).map(([, v]) => v); }
+    },
+    Image: globals.Image,
+    URL: globals.URL ?? URL,
     Error,
     Promise,
     JSON,
