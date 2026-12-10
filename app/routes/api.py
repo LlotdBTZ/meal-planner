@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, Form, HTTPException, Request
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import JSONResponse
 
 from app import jobs
@@ -24,9 +24,15 @@ def create_job(
     request: Request,
     conn: Db,
     source: str = Form(""),
+    photos: Annotated[list[UploadFile] | None, File()] = None,
 ) -> Any:
+    photos = photos or []
     try:
-        job_id = request.app.state.jobs.submit(conn, source)
+        if len(photos) > jobs.MAX_PHOTOS:  # before reading any of them
+            raise jobs.JobInputError(f"Choose at most {jobs.MAX_PHOTOS} photos.")
+        # One byte over the limit is enough for check_photos to refuse it.
+        data = [p.file.read(jobs.MAX_PHOTO_BYTES + 1) for p in photos]
+        job_id = request.app.state.jobs.submit(conn, source, data)
     except jobs.JobInputError as e:  # only messages written for the user
         return JSONResponse({"detail": str(e)}, status_code=400)
     return {"id": job_id}

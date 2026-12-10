@@ -12,7 +12,7 @@ from app.recipes import Ingredient
 FOUND = RecipeDraft(found_recipe=True, name="Soup", ingredients=[Ingredient(item="stock")])
 
 
-def runner(source, on_stage):
+def runner(source, on_stage, photos=()):
     on_stage("Reading your text…")
     if source == "fail":
         raise ExtractionError("No recipe found in that text.")
@@ -107,3 +107,40 @@ def test_input_errors_are_shown_plainly(client):
     resp = client.post("/api/jobs", data={"source": "   "})
     assert resp.status_code == 400
     assert resp.json()["detail"] == "Paste a link or some recipe text first."
+
+
+# --- Photos of a recipe (design 6.2.3) ---------------------------------------------------
+JPEG = b"\xff\xd8\xff\xe0 a small photo"
+
+
+def photo_files(count, body=JPEG):
+    return [("photos", (f"photo-{n}.jpg", body, "image/jpeg")) for n in range(count)]
+
+
+def test_photos_start_a_job_without_text(client):
+    resp = client.post("/api/jobs", data={"source": ""}, files=photo_files(2))
+    assert resp.status_code == 201
+    assert poll(client, resp.json()["id"])["status"] == "done"
+
+
+@pytest.mark.parametrize(
+    ("files", "message"),
+    [
+        (photo_files(5), "at most 4 photos"),
+        (photo_files(1, b"GIF89a"), "couldn't be read"),
+        (photo_files(1, JPEG + b"x" * jobs.MAX_PHOTO_BYTES), "too big"),
+    ],
+)
+def test_bad_photos_are_refused_in_plain_english(client, files, message):
+    resp = client.post("/api/jobs", data={"source": ""}, files=files)
+    assert resp.status_code == 400
+    assert message in resp.json()["detail"]
+
+
+def test_startup_clears_photos_left_by_a_restart(tmp_path):
+    left = tmp_path / "work" / "uploads" / "job-7"
+    left.mkdir(parents=True)
+    (left / "1.jpg").write_bytes(JPEG)
+    settings = get_settings({"DATA_DIR": str(tmp_path)})
+    create_app(settings, runner=runner).state.jobs.stop()
+    assert not left.exists()

@@ -1,12 +1,14 @@
 import httpx2
 import pytest
 
+from app.editor import safe_thumbnail
 from app.extraction.fetch import PostMetadata
 from app.extraction.pipeline import (
     CAPTION_ONLY_PHOTOS,
     CAPTION_ONLY_VIDEO,
     ON_SCREEN_WARNING,
     PHOTOS_WARNING,
+    YOUR_PHOTOS_WARNING,
     Pipeline,
 )
 from app.extraction.schema import ExtractionError, RecipeDraft
@@ -145,6 +147,64 @@ def test_pasted_text(tmp_path):
     assert draft.source_url is None and draft.platform is None
     assert ex.inputs == ["1 lb shrimp\n2 cloves garlic"]
     assert stages == ["Reading your text…"]
+
+
+def recipe_photos(tmp_path, count=2):
+    """JPEG-looking files, as the job worker hands them over (design 6.2.3)."""
+    folder = tmp_path / "uploads" / "job-1"
+    folder.mkdir(parents=True)
+    paths = []
+    for n in range(1, count + 1):
+        path = folder / f"{n}.jpg"
+        path.write_bytes(b"\xff\xd8\xff photo %d" % n)
+        paths.append(path)
+    return paths
+
+
+def test_photos_of_a_recipe_go_to_claude_in_order(tmp_path):
+    ex = FakeExtractor(FOUND)
+    stages = []
+    photos = recipe_photos(tmp_path)
+    draft = make(tmp_path, ex).run("", stages.append, photos)
+    assert draft.name == "Shrimp"
+    assert ex.images == [photos]
+    assert "photos of a recipe" in ex.inputs[0] and "note" not in ex.inputs[0]
+    assert stages == ["Reading the photos…"]
+    assert draft.warnings == [YOUR_PHOTOS_WARNING]
+    assert draft.source_url is None and draft.platform is None
+
+
+def test_photos_carry_the_typed_note_and_never_fetch_it(tmp_path):
+    # A link typed next to photos is only a note: nothing is fetched.
+    fetcher = FakeFetcher()
+    ex = FakeExtractor(FOUND)
+    make(tmp_path, ex, fetcher=fetcher).run(
+        " https://www.tiktok.com/@a/video/1 ", photos=recipe_photos(tmp_path)
+    )
+    assert fetcher.urls == [] and fetcher.thumbnail_requests == []
+    assert ex.inputs[0].endswith("Their note:\nhttps://www.tiktok.com/@a/video/1")
+
+
+def test_first_photo_becomes_the_recipe_picture(tmp_path):
+    photos = recipe_photos(tmp_path)
+    draft = make(tmp_path, FakeExtractor(FOUND)).run("", photos=photos)
+    assert safe_thumbnail(draft.thumbnail_path) == draft.thumbnail_path
+    assert draft.thumbnail_path.endswith(".jpg")
+    saved = tmp_path / "thumbs" / draft.thumbnail_path
+    assert saved.read_bytes() == photos[0].read_bytes()
+
+
+def test_photo_picture_failure_is_only_a_missing_picture(tmp_path):
+    pipeline = make(tmp_path, FakeExtractor(FOUND))
+    pipeline.thumbnails_dir.parent.mkdir(parents=True, exist_ok=True)
+    pipeline.thumbnails_dir.write_text("a file where the folder should be")
+    draft = pipeline.run("", photos=recipe_photos(tmp_path))
+    assert draft.name == "Shrimp" and draft.thumbnail_path is None
+
+
+def test_photos_without_a_recipe(tmp_path):
+    with pytest.raises(ExtractionError, match="Couldn't find a recipe in these photos"):
+        make(tmp_path, FakeExtractor(NONE)).run("", photos=recipe_photos(tmp_path))
 
 
 def test_pasted_text_without_recipe(tmp_path):

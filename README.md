@@ -6,7 +6,8 @@ combined grocery list into iPhone Notes. Self-hosted on a Raspberry Pi next to P
 1. Share a TikTok/Instagram post (or paste a link or caption) → the recipe name and
    ingredients are pulled out for you, reading the caption, or if needed the spoken audio
    (with speech-to-text set up) and then the text shown in the video, or a TikTok photo
-   post's photos.
+   post's photos. For a cookbook page or recipe card, tap **Add photos** on the Add page
+   and take or pick up to 4 photos of it.
 2. Check and fix the ingredients, then save.
 3. Tick the meals for this week (and put each on a day, if you like) → get one grocery list,
    grouped by aisle, with amounts added up.
@@ -150,6 +151,14 @@ Websites can't appear in the share sheet, so a Shortcut passes the link to the a
 
 In TikTok or Instagram tap **Share → Add to Meal Planner** (it may be under **More**). Safari
 opens the Add page and starts getting the recipe right away. The first time, log in in Safari.
+
+### Photos of a recipe
+
+On the Add page, **Add photos** offers Take Photo, Photo Library or Choose File. Pick up to 4
+(a recipe across two pages, or a card's front and back), add a note in the text box if you
+like ("only the sauce"), and tap **Get recipe**. Safari shrinks the photos before sending
+them, so this works on plain LAN HTTP and needs nothing extra on the Pi. The first photo
+becomes the recipe's picture. Check the amounts on the review page.
 
 ### Sharing or copying the list
 

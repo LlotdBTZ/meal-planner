@@ -23,7 +23,7 @@ from app.templating import (
 THUMB = "0123456789abcdef0123456789abcdef.jpg"
 
 
-def no_runner(source, on_stage):
+def no_runner(source, on_stage, photos=()):
     raise AssertionError("not used")
 
 
@@ -417,6 +417,26 @@ def test_add_link_from_another_site_waits_for_a_tap(client, site):
     assert "data-autostart" not in body
     assert "http://192.168.1.1/admin</textarea>" in body
     assert "data-confirm-source" in body and "then tap Get recipe" in body
+
+
+def test_add_page_photo_picker(client):
+    # Photos of a recipe (design 6.2.3): a labelled, keyboard-reachable file input
+    # (visually hidden, not display:none) that offers the camera and the library.
+    body = client.get("/add").text
+    tag = re.search(r"<input type=\"file\"[^>]*>", body).group(0)
+    for attr in (
+        'id="photos"',
+        'name="photos"',
+        'accept="image/*"',
+        "multiple",
+        'class="visually-hidden"',
+        'aria-describedby="photo-count"',
+    ):
+        assert attr in tag
+    assert "capture" not in tag and "hidden>" not in tag
+    assert re.search(r'<label for="photos"[^>]*>\s*<svg aria-hidden="true"', body)
+    assert 'id="photo-count" data-photo-count aria-live="polite"></p>' in body
+    assert "data-photos-clear hidden>Remove photos</button>" in body
 
 
 def test_add_page_has_an_empty_progress_list(client):

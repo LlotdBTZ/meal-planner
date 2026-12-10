@@ -2,6 +2,11 @@
 
 ## Start here next time
 
+- **In progress (2026-12-09):** branch `feat/photo-import`, in a PR (not merged or released).
+  Photos of a recipe on the Add page (design 6.2.3, `docs/DECISIONS.md`): up to 4, shrunk
+  in the browser, first one becomes the picture. Tests, lint and mypy pass locally. Still
+  to do: try it on the iPhone with a real cookbook page (HEIC from the camera, EXIF
+  rotation, a two-page recipe) and note the cost and time of one import, then PR and release.
 - **Current state (2026-12-01):** v0.24.1 is tagged (on #147's commit `9214318`),
   released, and running on the Pi (`/health` reports 0.24.1; the owner deployed it at
   17:02, which kept `meal-planner-before-v0.24.1-…`; verified with the app's own
